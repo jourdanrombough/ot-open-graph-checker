@@ -1,6 +1,12 @@
-# OT Open Graph Checker for WordPress
+# OT SEO Tools for WordPress
 
-A free, self-hosted Open Graph checker and OG image tester you can drop on any WordPress page with one shortcode. Paste a URL and get live link previews for **Facebook, X, LinkedIn, WhatsApp, Slack, Discord, iMessage and Google**, a scored checklist, a share image inspector and copy-ready fix code.
+**Open Graph Checker + Redirect Checker**
+
+Two free, self-hosted SEO tools you can drop on any WordPress page with one shortcode each.
+
+## Open Graph Checker `[og_tester]`
+
+A free Open Graph checker and OG image tester. Paste a URL and get live link previews for **Facebook, X, LinkedIn, WhatsApp, Slack, Discord, iMessage and Google**, a scored checklist, a share image inspector and copy-ready fix code.
 
 **Live demo:** [optimizationtheory.com/open-graph-checker](https://optimizationtheory.com/open-graph-checker/)
 
@@ -16,11 +22,26 @@ A free, self-hosted Open Graph checker and OG image tester you can drop on any W
 - **Shareable report links** (`?check=example.com`)
 - **Brand styled** light theme with an optional navy dark theme, fully scoped so it will not clash with your theme
 
+## Redirect Checker `[redirect_checker]`
+
+An animated 301 redirect checker. Paste a URL and watch every hop light up along the trail, with a traveling packet between hops, then get a score, a checklist and the exact rule that fixes the chain.
+
+![Redirect Checker screenshot](docs/redirect-checker.png)
+
+- **Hop-by-hop tracing** of 301, 302, 303, 307 and 308 redirects, plus meta refresh and JavaScript redirects most checkers miss
+- **Highlights what changed** at each hop (HTTPS upgrade, adds www, trailing slash, new path)
+- **Flags problems:** chains of 2+ hops, loops, dead ends, temporary redirects, HTTPS downgrades, noindex destinations, canonical mismatches
+- **All versions mode** checks http, https, www and non-www and confirms they converge in one hop
+- **Bulk mode** traces up to 50 URLs with live progress, clickable rows and CSV export
+- **Browser or Googlebot** user agent, since some sites redirect bots differently
+- **Fix-it rules** for Apache, Nginx and WordPress redirect plugins
+- Response headers for every hop, shareable report links and reduced-motion support
+
 ## Install
 
-1. Download **[ot-og-tester-1.2.0.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.2.0.zip)** (or zip the `ot-og-tester` folder yourself).
+1. Download **[ot-og-tester-1.3.0.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.3.0.zip)** (or zip the `ot-og-tester` folder yourself).
 2. In WordPress go to **Plugins › Add New › Upload Plugin**, choose the zip and activate it.
-3. Add `[og_tester]` to any page.
+3. Add `[og_tester]` or `[redirect_checker]` to any page.
 
 Requires WordPress 5.8+ and PHP 7.4+.
 
@@ -41,7 +62,7 @@ There is also an `[og_tester_guide]...[/og_tester_guide]` wrapper that applies t
 
 ## How it works
 
-The browser cannot read other sites' HTML because of CORS, so the plugin adds a small REST endpoint (`/wp-json/ot-og/v1/inspect`) that fetches the page server side, parses the `<head>`, probes the share image and returns JSON. The front end is vanilla JavaScript with no dependencies.
+The browser cannot read other sites' HTML because of CORS, so the plugin adds small REST endpoints (`/wp-json/ot-og/v1/inspect` and `/wp-json/ot-og/v1/redirects`) that fetches the page server side, parses the `<head>`, probes the share image and returns JSON. The front end is vanilla JavaScript with no dependencies.
 
 ## Safety
 
@@ -63,6 +84,8 @@ The browser cannot read other sites' HTML because of CORS, so the plugin adds a 
 | `otog_load_fonts` | `true` (loads Roboto and Roboto Mono from Google Fonts) |
 
 ## Changelog
+
+**1.3.0**: New animated Redirect Checker with chain tracing, all versions mode, bulk mode with CSV, Googlebot user agent and fix-it rules. Plugin renamed OT SEO Tools.
 
 **1.2.0**: WhatsApp preview, duplicate tag check, `heading` option, guide wrapper shortcode, styles load in the head.
 

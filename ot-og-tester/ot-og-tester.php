@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       OT Open Graph Tester
+ * Plugin Name:       OT SEO Tools (Open Graph Checker + Redirect Checker)
  * Plugin URI:        https://optimizationtheory.com/
- * Description:       A public Open Graph and social card tester. Drop the [og_tester] shortcode on any page to get live previews for Facebook, X, LinkedIn, WhatsApp, Slack, Discord, iMessage and Google, an image inspector, a scored checklist and copy-ready tags.
- * Version:           1.2.0
+ * Description:       Free public SEO tools for your site. [og_tester] is an Open Graph checker with live previews for 8 platforms. [redirect_checker] is an animated 301 redirect checker with chain tracing, all-versions and bulk modes.
+ * Version:           1.3.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Optimization Theory
@@ -16,11 +16,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OTOG_VERSION', '1.2.0' );
+define( 'OTOG_VERSION', '1.3.0' );
 define( 'OTOG_FILE', __FILE__ );
 define( 'OTOG_URL', plugin_dir_url( __FILE__ ) );
 
 require_once __DIR__ . '/includes/class-otog-parser.php';
+require_once __DIR__ . '/includes/class-otrc.php';
 
 final class OTOG_Plugin {
 
@@ -53,7 +54,7 @@ final class OTOG_Plugin {
 
 		// Load styles in the <head> on pages that use the shortcodes, so nothing flashes unstyled.
 		$post = get_post();
-		if ( $post && ( has_shortcode( $post->post_content, 'og_tester' ) || has_shortcode( $post->post_content, 'og_tester_guide' ) ) ) {
+		if ( $post && ( has_shortcode( $post->post_content, 'og_tester' ) || has_shortcode( $post->post_content, 'og_tester_guide' ) || has_shortcode( $post->post_content, 'redirect_checker' ) ) ) {
 			if ( wp_style_is( 'otog-fonts', 'registered' ) ) {
 				wp_enqueue_style( 'otog-fonts' );
 			}
@@ -149,12 +150,12 @@ final class OTOG_Plugin {
 		);
 	}
 
-	private static function client_ip() {
+	public static function client_ip() {
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '0.0.0.0';
 		return apply_filters( 'otog_client_ip', $ip );
 	}
 
-	private static function rate_limited() {
+	public static function rate_limited( $weight = 1 ) {
 		$limit  = (int) apply_filters( 'otog_rate_limit', 30 );       // Requests...
 		$window = (int) apply_filters( 'otog_rate_window', 600 );     // ...per 10 minutes.
 		if ( $limit <= 0 || current_user_can( 'manage_options' ) ) {
@@ -162,10 +163,10 @@ final class OTOG_Plugin {
 		}
 		$key   = 'otog_rl_' . md5( self::client_ip() );
 		$count = (int) get_transient( $key );
-		if ( $count >= $limit ) {
+		if ( $count + $weight > $limit ) {
 			return true;
 		}
-		set_transient( $key, $count + 1, $window );
+		set_transient( $key, $count + $weight, $window );
 		return false;
 	}
 
@@ -184,7 +185,7 @@ final class OTOG_Plugin {
 		return $url;
 	}
 
-	private static function user_agent() {
+	public static function user_agent() {
 		return apply_filters(
 			'otog_user_agent',
 			'Mozilla/5.0 (compatible; OT-OG-Tester/1.0; +' . home_url( '/' ) . ') facebookexternalhit/1.1 Twitterbot/1.0'

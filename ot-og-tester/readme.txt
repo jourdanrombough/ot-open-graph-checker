@@ -1,13 +1,13 @@
-=== OT Open Graph Tester ===
+=== OT SEO Tools: Open Graph Checker + Redirect Checker ===
 Contributors: optimizationtheory
-Tags: open graph, social preview, twitter card, seo, meta tags
+Tags: open graph, redirect checker, 301 redirect, seo, meta tags
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 
-A public Open Graph and social card tester you can drop on any page.
+Free public SEO tools you can drop on any page: an Open Graph checker and an animated 301 redirect checker.
 
 == Description ==
 
@@ -19,6 +19,19 @@ Add the [og_tester] shortcode to any page. Visitors paste a URL and get:
 * Every meta tag found, filterable by Open Graph, X and other
 * Fix-it code with missing tags marked, ready to paste into the head
 * Shareable report links (?check=example.com)
+
+= Redirect Checker =
+
+Add [redirect_checker] to any page. Visitors paste a URL and watch every hop animate in:
+
+* Full redirect chain traced hop by hop (301, 302, 303, 307, 308, meta refresh and JavaScript redirects)
+* Loop, dead end, HTTPS downgrade, temporary redirect and canonical mismatch detection
+* All versions mode checks http, https, www and non-www in one go
+* Bulk mode traces up to 50 URLs with CSV export
+* Googlebot or browser user agent
+* Copy-ready Apache, Nginx and WordPress rules to collapse a chain into one 301
+
+Options: theme, title, eyebrow, subtitle, heading, header, placeholder, examples (same as [og_tester]).
 
 == Shortcode options ==
 
@@ -45,6 +58,13 @@ otog_client_ip (string, use this to read CF-Connecting-IP behind Cloudflare),
 otog_load_fonts (bool, default true)
 
 == Changelog ==
+
+= 1.3.0 =
+* New [redirect_checker] tool: animated redirect chain tracing, all versions mode, bulk mode with CSV, Googlebot user agent and fix-it rules.
+* Plugin renamed OT SEO Tools.
+
+= 1.2.0 =
+* WhatsApp preview, duplicate tag check, heading option, guide wrapper shortcode.
 
 = 1.1.0 =
 * Restyled to the Optimization Theory brand: navy, blue and green, Roboto, pill buttons.

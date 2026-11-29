@@ -1,4 +1,4 @@
-/* OT Open Graph Tester v1.2.0
+/* OT Open Graph Tester v1.3.0
    Everything is scoped under .otog so your theme styles stay out and ours stay in. */
 
 .otog {
@@ -498,7 +498,7 @@
 @media (max-width: 600px) {
   .otog { font-size: 14.5px; }
   .otog-shell { border-radius: 22px; padding: 18px; }
-  .otog-form { flex-wrap: wrap; padding: 8px; }
+  .otog-form { flex-wrap: wrap; padding: 8px; border-radius: 22px; }
   .otog-form-ico { display: none; }
   .otog .otog-input { width: 100%; flex: 1 1 100%; padding: 0 10px; font-size: 15px; }
   .otog .otog-go { width: 100%; justify-content: center; }
