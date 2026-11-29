@@ -1,13 +1,13 @@
-=== OT SEO Tools: Open Graph Checker + Redirect Checker ===
+=== OT SEO Tools: Open Graph Checker, Redirect Checker and Page Intel ===
 Contributors: optimizationtheory
 Tags: open graph, redirect checker, 301 redirect, seo, meta tags
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.4.0
 License: GPLv2 or later
 
-Free public SEO tools you can drop on any page: an Open Graph checker and an animated 301 redirect checker.
+Free public SEO tools you can drop on any page: an Open Graph checker, an animated 301 redirect checker and Page Intel, a full-screen on-page SEO report.
 
 == Description ==
 
@@ -32,6 +32,10 @@ Add [redirect_checker] to any page. Visitors paste a URL and watch every hop ani
 * Copy-ready Apache, Nginx and WordPress rules to collapse a chain into one 301
 
 Options: theme, title, eyebrow, subtitle, heading, header, placeholder, examples (same as [og_tester]).
+
+= Page Intel =
+
+Add [page_intel] to any page. Visitors enter a domain or URL, a short scan animation plays, then a full-screen report covers indexability, titles and meta, canonicals, schema, headings, links, images, Open Graph, tracking tags, tech stack, robots.txt, AI crawler access, security headers and Core Web Vitals. Settings live under Settings > Page Intel (PageSpeed key, rate limit, cache time and the call to action).
 
 == Shortcode options ==
 
@@ -58,6 +62,9 @@ otog_client_ip (string, use this to read CF-Connecting-IP behind Cloudflare),
 otog_load_fonts (bool, default true)
 
 == Changelog ==
+
+= 1.4.0 =
+* Page Intel merged in as the third tool: [page_intel].
 
 = 1.3.3 =
 * HSTS preload status now comes from the official hstspreload.org list.

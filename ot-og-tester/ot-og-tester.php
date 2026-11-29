@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       OT SEO Tools (Open Graph Checker + Redirect Checker)
+ * Plugin Name:       OT SEO Tools (Open Graph Checker, Redirect Checker, Page Intel)
  * Plugin URI:        https://optimizationtheory.com/
- * Description:       Free public SEO tools for your site. [og_tester] is an Open Graph checker with live previews for 8 platforms. [redirect_checker] is an animated 301 redirect checker with chain tracing, all-versions and bulk modes.
- * Version:           1.3.3
+ * Description:       Free public SEO tools for your site. [og_tester] is an Open Graph checker with live previews for 8 platforms. [redirect_checker] is an animated 301 redirect checker with chain tracing, all-versions and bulk modes. [page_intel] delivers full SEO intel on any page as a full-screen report.
+ * Version:           1.4.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Optimization Theory
@@ -16,12 +16,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'OTOG_VERSION', '1.3.3' );
+define( 'OTOG_VERSION', '1.4.0' );
 define( 'OTOG_FILE', __FILE__ );
 define( 'OTOG_URL', plugin_dir_url( __FILE__ ) );
 
 require_once __DIR__ . '/includes/class-otog-parser.php';
 require_once __DIR__ . '/includes/class-otrc.php';
+require_once __DIR__ . '/includes/class-otpi.php';
 
 final class OTOG_Plugin {
 
