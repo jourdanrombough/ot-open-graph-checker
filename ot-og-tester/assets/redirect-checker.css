@@ -1,4 +1,4 @@
-/* OT Redirect Checker v1.3.2
+/* OT Redirect Checker v1.3.3
    Builds on og-tester.css (brand variables, shell, form, cards, checklist, score ring). */
 
 .otrc {
@@ -208,7 +208,7 @@
 .otrc-hop--wall.is-last .otrc-node { background: var(--k-wall-bg); }
 .otrc-brow.is-wall { --row: var(--k-wall); }
 .otrc-counters .c-wall b { color: var(--k-wall); }
-.otrc-wallnote { display: flex; gap: 14px; align-items: flex-start; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--k-wall-bg); border: 1px solid rgba(107, 91, 210, .25); }
+.otrc-wallnote { flex-wrap: wrap; display: flex; gap: 14px; align-items: flex-start; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--k-wall-bg); border: 1px solid rgba(107, 91, 210, .25); }
 .otrc-wallnote svg { flex: none; width: 22px; height: 22px; color: var(--k-wall); margin-top: 2px; }
 .otog .otrc-wallnote p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--otog-body); font-weight: 300; }
 .otog .otrc-wallnote b { color: var(--otog-text); font-weight: 600; }
@@ -218,3 +218,7 @@
 .otrc-notice svg { flex: none; width: 22px; height: 22px; color: var(--otog-blue); margin-top: 2px; }
 .otog .otrc-notice b { display: block; font: 700 15.5px/1.35 var(--otog-sans); color: var(--otog-text); }
 .otog .otrc-notice p { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--otog-body); font-weight: 300; overflow-wrap: anywhere; }
+
+.otrc-wallnote p { flex: 1; min-width: 220px; }
+.otog .otrc-open { align-self: center; color: var(--k-wall); border-color: rgba(107, 91, 210, .35); background: #fff; }
+.otog .otrc-open:hover { color: var(--k-wall); border-color: var(--k-wall); }

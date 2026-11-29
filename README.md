@@ -40,7 +40,7 @@ An animated 301 redirect checker. Paste a URL and watch every hop light up along
 
 ## Install
 
-1. Download **[ot-og-tester-1.3.2.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.3.2.zip)** (or zip the `ot-og-tester` folder yourself).
+1. Download **[ot-og-tester-1.3.3.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.3.3.zip)** (or zip the `ot-og-tester` folder yourself).
 2. In WordPress go to **Plugins › Add New › Upload Plugin**, choose the zip and activate it.
 3. Add `[og_tester]` or `[redirect_checker]` to any page.
 
@@ -85,6 +85,8 @@ The browser cannot read other sites' HTML because of CORS, so the plugin adds sm
 | `otog_load_fonts` | `true` (loads Roboto and Roboto Mono from Google Fonts) |
 
 ## Changelog
+
+**1.3.3**: Official HSTS preload lookup, HEAD retry when a bot filter blocks a full page load, smarter All versions scoring for preloaded and moved domains.
 
 **1.3.2**: When a site's http:// version errors (common behind Cloudflare), the checker retries over https:// and explains HSTS preload. Plain-English Cloudflare 52x labels.
 

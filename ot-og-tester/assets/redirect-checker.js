@@ -1,4 +1,4 @@
-/* OT Redirect Checker v1.3.2 */
+/* OT Redirect Checker v1.3.3 */
 (function () {
   'use strict';
 
@@ -268,6 +268,7 @@
   function hopHTML(h, i, hops, loop, ua) {
     var k = hopKind(h), prev = i ? hops[i - 1].url : null, last = i === hops.length - 1;
     var ch = h.next ? changes(h.url, h.next) : [];
+    if (h.via === 'HEAD') ch.push(['info', 'Confirmed with a HEAD request']);
     var hdr = h.headers || {}, hk = Object.keys(hdr);
     var flag = last ? (k === 'wall' ? '<span class="otrc-flag otrc-flag--wall">' + ICON.shield + 'Bot wall</span>' : loop ? '<span class="otrc-flag otrc-flag--err">' + ICON.loop + 'Loops back</span>' : k === 'ok' ? '<span class="otrc-flag otrc-flag--ok">' + ICON.flag + 'Destination</span>' : k === 'err' || (h.status >= 400) ? '<span class="otrc-flag otrc-flag--err">' + ICON.fail + 'Dead end</span>' : '') : '';
     return '<li class="otrc-hop otrc-hop--' + k + (last ? ' is-last' : '') + '" data-i="' + i + '">' +
@@ -288,7 +289,7 @@
   var CUR_UA = 'browser';
   function timelineHTML(a) {
     return '<ol class="otrc-trail">' + a.hops.map(function (h, i) { return hopHTML(h, i, a.hops, a.t.loop, CUR_UA); }).join('') + '</ol>' +
-      (a.blocked ? '<div class="otrc-wallnote">' + ICON.shield + '<p><b>Why a bot wall?</b> Big sites put services like ' + esc(a.last.wall === 'bot protection' ? 'Akamai or Cloudflare' : a.last.wall) + ' in front of their pages to stop scrapers, and they often block requests from servers. Your visitors get through normally. The redirects above are real, only the last response is the bot filter talking.</p></div>' : '');
+      (a.blocked ? '<div class="otrc-wallnote">' + ICON.shield + '<p><b>Why a bot wall?</b> Big sites put services like ' + esc(a.last.wall === 'bot protection' ? 'Akamai or Cloudflare' : a.last.wall) + ' in front of their pages to stop scrapers, and they often block requests from servers. Your visitors get through normally. The redirects above are real, only the last response is the bot filter talking.</p>' + (safeUrl(a.last.url) ? '<a class="otog-btn otrc-open" href="' + esc(a.last.url) + '" target="_blank" rel="noopener nofollow">Open it in your browser</a>' : '') + '</div>' : '');
   }
 
   async function playTimeline(root) {
@@ -493,18 +494,29 @@
   App.prototype.showVariants = function (j) {
     CUR_UA = this.ua;
     var self = this, rows = j.results.map(function (t) { return { t: t, a: analyze(t) }; });
-    var finals = {}, ok = rows.filter(function (r) { return r.a.reached; });
+    var isHttp = function (r) { return /^http:/i.test(r.t.url || ''); };
+    var edgeFail = rows.filter(function (r) { return isHttp(r) && !r.a.reached; });
+    var httpsAllOk = rows.filter(function (r) { return !isHttp(r); }).every(function (r) { return r.a.reached; });
+    var forgive = !!j.hsts_preload && edgeFail.length && httpsAllOk;
+    if (forgive) rows.forEach(function (r) { r.forgiven = isHttp(r) && !r.a.reached; });
+    var counted = rows.filter(function (r) { return !r.forgiven; });
+    var finals = {}, ok = counted.filter(function (r) { return r.a.reached; });
     ok.forEach(function (r) { finals[norm(r.a.last.url)] = r.a.last.url; });
-    var finalKeys = Object.keys(finals), converge = ok.length === rows.length && finalKeys.length === 1;
-    var maxHops = Math.max.apply(null, rows.map(function (r) { return r.a.count; }));
+    var finalKeys = Object.keys(finals), converge = ok.length === counted.length && finalKeys.length === 1;
+    var maxHops = Math.max.apply(null, counted.map(function (r) { return r.a.count; }));
     var winner = converge ? finals[finalKeys[0]] : '';
     var list = [];
-    list.push(converge ? { s: 'pass', label: 'All 4 versions land on the same URL', detail: winner, w: 4 } : { s: 'fail', label: 'Versions land in different places', detail: finalKeys.length ? 'Found ' + finalKeys.length + ' different destinations. Pick one canonical version and 301 the rest to it.' : 'One or more versions do not resolve.', w: 4 });
+    list.push(converge ? { s: 'pass', label: (counted.length === rows.length ? 'All 4 versions' : 'All ' + counted.length + ' working versions') + ' land on the same URL', detail: winner, w: 4 } : { s: 'fail', label: 'Versions land in different places', detail: finalKeys.length ? 'Found ' + finalKeys.length + ' different destinations. Pick one canonical version and 301 the rest to it.' : 'One or more versions do not resolve.', w: 4 });
     list.push(maxHops <= 1 ? { s: 'pass', label: 'Every version needs one hop or less', detail: 'Ideal setup.', w: 3 } : { s: maxHops === 2 ? 'warn' : 'fail', label: 'Some versions take ' + maxHops + ' hops', detail: 'Use a single rule that fixes protocol and host at the same time.', w: 3 });
+    if (forgive) list.push({ s: 'warn', label: 'The http:// versions fail, but the domain is HSTS preloaded', detail: 'Browsers never request http:// for this domain, so visitors are not affected. Old http:// links and some crawlers still hit the error.', w: 2 });
+    else if (edgeFail.length && httpsAllOk) list.push({ s: 'fail', label: 'The http:// versions fail', detail: 'Visitors following old http:// links get an error. Redirect http to https at the server or CDN.', w: 2 });
     var temps = rows.filter(function (r) { return r.a.temp.length; }).length;
     list.push(temps ? { s: 'warn', label: temps + ' version' + (temps > 1 ? 's use' : ' uses') + ' a temporary redirect', detail: 'Canonical host redirects should be 301 or 308.', w: 2 } : { s: 'pass', label: 'All host redirects are permanent', detail: '301 or 308 throughout.', w: 2 });
     var direct = rows.filter(function (r) { return r.a.count === 0 && r.a.reached; }).length;
-    list.push(direct === 1 ? { s: 'pass', label: 'Exactly one version serves the page', detail: 'Everything else redirects to it.', w: 2 } : { s: direct ? 'warn' : 'fail', label: direct ? direct + ' versions serve the page directly' : 'No version serves the page directly', detail: direct ? 'Duplicate versions split your signals. Redirect all but one.' : 'Check for loops or errors below.', w: 2 });
+    var startHost = bare((parse(rows[0].t.url) || {}).host || '').toLowerCase();
+    var movedTo = converge && winner && bare((parse(winner) || {}).host || '').toLowerCase() !== startHost ? (parse(winner) || {}).host : '';
+    if (movedTo) list.push({ s: 'pass', label: 'Every version forwards to ' + movedTo, detail: 'The domain has moved and all versions point to the new home.', w: 2 });
+    else list.push(direct === 1 ? { s: 'pass', label: 'Exactly one version serves the page', detail: 'Everything else redirects to it.', w: 2 } : { s: direct ? 'warn' : 'fail', label: direct ? direct + ' versions serve the page directly' : 'No version serves the page directly', detail: direct ? 'Duplicate versions split your signals. Redirect all but one.' : 'Check for loops or errors below.', w: 2 });
     var sc = score(list), g = grade(sc);
     var okRows = rows.filter(function (r) { return r.a.reached; }).sort(function (x, y) { return y.a.count - x.a.count; });
     var f = okRows.length ? fixes(okRows[0].a) : null;
@@ -517,7 +529,7 @@
       rows.map(function (r, i) {
         var lab = (r.t.url || '').replace(/^(https?:\/\/)(www\.)?([^/]+).*/, function (m, p, w, h) { return '<b>' + p + '</b>' + (w ? '<em>www.</em>' : '') + h; });
         return '<button type="button" class="otrc-vrow" data-v="' + i + '" style="--i:' + i + '"><span class="otrc-vlabel">' + lab + '</span>' + strip(r.a.hops, true) +
-          '<span class="otrc-vhops otrc-vhops--' + (r.a.count <= 1 && r.a.reached ? 'ok' : r.a.count === 2 ? 'warn' : 'bad') + '">' + (r.a.reached ? r.a.count + ' hop' + (r.a.count === 1 ? '' : 's') + (r.a.blocked ? ' + wall' : '') : 'Broken') + '</span></button>';
+          '<span class="otrc-vhops otrc-vhops--' + (r.forgiven ? 'warn' : r.a.count <= 1 && r.a.reached ? 'ok' : r.a.count === 2 ? 'warn' : 'bad') + '">' + (r.forgiven ? 'Edge error (HSTS)' : r.a.reached ? r.a.count + ' hop' + (r.a.count === 1 ? '' : 's') + (r.a.blocked ? ' + wall' : '') : (r.a.last.status >= 500 ? 'Edge error' : 'Broken')) + '</span></button>';
       }).join('') + '<div class="otrc-vdetail"></div></section>';
     var two = '<div class="otog-two otog-in" style="--d:.16s"><section class="otog-card otog-checks"><div class="otog-sec-head"><div><h3>Checklist</h3><p>Canonical host health.</p></div></div>' + checklistHTML(list) + '</section>' + fixHTML(f) + '</div>';
     this.results.innerHTML = summary + grid + two;

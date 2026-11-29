@@ -180,7 +180,7 @@ final class OTRC_Plugin {
 						'server' => isset( $first['headers']['server'] ) ? $first['headers']['server'] : '',
 					);
 					$https['hsts']          = $hsts;
-					$https['hsts_preload']  = (bool) preg_match( '/preload/i', $hsts );
+					$https['hsts_preload']  = (bool) preg_match( '/preload/i', $hsts ) || self::hsts_preloaded( wp_parse_url( $url, PHP_URL_HOST ) );
 					$trace = $https;
 				}
 			}
@@ -188,10 +188,16 @@ final class OTRC_Plugin {
 			$results[] = $trace;
 		}
 
+		$preload = false;
+		if ( $variants && ! empty( $host ) ) {
+			$preload = self::hsts_preloaded( $host );
+		}
+
 		return rest_ensure_response(
 			array(
-				'ua'         => $ua,
-				'variants'   => $variants,
+				'ua'           => $ua,
+				'variants'     => $variants,
+				'hsts_preload' => $preload,
 				'results'    => $results,
 				'checked_at' => gmdate( 'c' ),
 			)
@@ -227,6 +233,7 @@ final class OTRC_Plugin {
 			'cached'    => false,
 		);
 
+		$method = 'GET';
 		for ( $i = 0; $i < self::MAX_HOPS; $i++ ) {
 			if ( isset( $seen[ $current ] ) ) {
 				$out['loop'] = true;
@@ -243,7 +250,7 @@ final class OTRC_Plugin {
 			$res = wp_safe_remote_request(
 				$current,
 				array(
-					'method'              => 'GET',
+					'method'              => $method,
 					'redirection'         => 0,
 					'timeout'             => self::HOP_TIMEOUT,
 					'user-agent'          => self::ua_string( $ua ),
@@ -306,6 +313,29 @@ final class OTRC_Plugin {
 
 			// Bot protection (Akamai, Cloudflare, CloudFront...) turning the checker away.
 			$wall = self::detect_wall( $status, $hdr, $body );
+			if ( $wall && 'GET' === $method ) {
+				// Some bot filters only challenge full page loads. Ask again with a lightweight HEAD request.
+				$retry = self::request( $current, 'HEAD', $ua );
+				if ( ! is_wp_error( $retry ) ) {
+					$r_status = (int) wp_remote_retrieve_response_code( $retry );
+					$r_hdr    = self::pick_headers( wp_remote_retrieve_headers( $retry ) );
+					if ( $r_status && ! self::detect_wall( $r_status, $r_hdr, '' ) && 405 !== $r_status && 501 !== $r_status ) {
+						$method         = 'HEAD';
+						$hop['status']  = $r_status;
+						$hop['headers'] = $r_hdr;
+						$hop['via']     = 'HEAD';
+						if ( $r_status >= 300 && $r_status < 400 && ! empty( $r_hdr['location'] ) ) {
+							$hop['type'] = 'http';
+							$hop['next'] = OTOG_Parser::resolve( $r_hdr['location'], $current );
+							$hops[]      = $hop;
+							$current     = $hop['next'];
+							continue;
+						}
+						$hops[] = $hop;
+						break;
+					}
+				}
+			}
 			if ( $wall ) {
 				$hop['type'] = 'blocked';
 				$hop['wall'] = $wall;
@@ -351,6 +381,65 @@ final class OTRC_Plugin {
 		$last             = end( $hops );
 		$out['final_url'] = $last ? $last['url'] : $url;
 		return $out;
+	}
+
+	private static function request( $url, $method, $ua ) {
+		return wp_safe_remote_request(
+			$url,
+			array(
+				'method'              => $method,
+				'redirection'         => 0,
+				'timeout'             => self::HOP_TIMEOUT,
+				'user-agent'          => self::ua_string( $ua ),
+				'limit_response_size' => 262144,
+				'headers'             => array(
+					'Accept'          => 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+					'Accept-Language' => 'en-US,en;q=0.9',
+				),
+			)
+		);
+	}
+
+	private static function pick_headers( $headers ) {
+		$hdr = array();
+		foreach ( array( 'location', 'server', 'cache-control', 'content-type', 'x-robots-tag', 'x-redirect-by', 'strict-transport-security', 'cf-cache-status', 'x-cache', 'age', 'vary', 'cf-ray', 'cf-mitigated', 'x-sucuri-id', 'x-iinfo', 'x-datadome', 'x-amz-cf-id', 'x-akamai-transformed' ) as $h ) {
+			if ( isset( $headers[ $h ] ) ) {
+				$v         = $headers[ $h ];
+				$hdr[ $h ] = is_array( $v ) ? implode( ', ', $v ) : (string) $v;
+			}
+		}
+		return $hdr;
+	}
+
+	/**
+	 * Is this host on the browser HSTS preload list? Checks the official hstspreload.org API, cached for a day.
+	 */
+	public static function hsts_preloaded( $host ) {
+		$host = strtolower( preg_replace( '/^www\./i', '', (string) $host ) );
+		if ( '' === $host ) {
+			return false;
+		}
+		$key    = 'otrc_hsts_' . md5( $host );
+		$cached = get_transient( $key );
+		if ( false !== $cached ) {
+			return 'yes' === $cached;
+		}
+		$found  = false;
+		$labels = explode( '.', $host );
+		// Check the host, then its parent domains (a preloaded parent with includeSubDomains covers them).
+		for ( $i = 0; $i < count( $labels ) - 1 && ! $found; $i++ ) {
+			$name = implode( '.', array_slice( $labels, $i ) );
+			$res  = wp_safe_remote_get( 'https://hstspreload.org/api/v2/status?domain=' . rawurlencode( $name ), array( 'timeout' => 5 ) );
+			if ( is_wp_error( $res ) ) {
+				break;
+			}
+			$j = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+			if ( is_array( $j ) && isset( $j['status'] ) && 'preloaded' === $j['status'] && ( 0 === $i || ! empty( $j['include_subdomains'] ) || ! empty( $j['includeSubDomains'] ) ) ) {
+				$found = true;
+			}
+		}
+		set_transient( $key, $found ? 'yes' : 'no', DAY_IN_SECONDS );
+		return $found;
 	}
 
 	/**
