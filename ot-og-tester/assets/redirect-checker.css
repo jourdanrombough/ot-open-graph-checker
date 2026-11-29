@@ -1,4 +1,4 @@
-/* OT Redirect Checker v1.3.1
+/* OT Redirect Checker v1.3.2
    Builds on og-tester.css (brand variables, shell, form, cards, checklist, score ring). */
 
 .otrc {
@@ -212,3 +212,9 @@
 .otrc-wallnote svg { flex: none; width: 22px; height: 22px; color: var(--k-wall); margin-top: 2px; }
 .otog .otrc-wallnote p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--otog-body); font-weight: 300; }
 .otog .otrc-wallnote b { color: var(--otog-text); font-weight: 600; }
+
+/* ---------- http:// fallback notice (v1.3.2) ---------- */
+.otrc-notice { display: flex; gap: 14px; align-items: flex-start; padding: 18px 22px; border-radius: var(--otog-radius); background: var(--otog-card-solid); border: 1px solid var(--otog-line2); border-left: 4px solid var(--otog-blue); box-shadow: var(--otog-shadow); }
+.otrc-notice svg { flex: none; width: 22px; height: 22px; color: var(--otog-blue); margin-top: 2px; }
+.otog .otrc-notice b { display: block; font: 700 15.5px/1.35 var(--otog-sans); color: var(--otog-text); }
+.otog .otrc-notice p { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--otog-body); font-weight: 300; overflow-wrap: anywhere; }

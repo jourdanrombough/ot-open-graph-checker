@@ -1,4 +1,4 @@
-/* OT Redirect Checker v1.3.1 */
+/* OT Redirect Checker v1.3.2 */
 (function () {
   'use strict';
 
@@ -59,7 +59,9 @@
     200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content',
     300: 'Multiple Choices', 301: 'Moved Permanently', 302: 'Found', 303: 'See Other', 304: 'Not Modified', 307: 'Temporary Redirect', 308: 'Permanent Redirect',
     400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 410: 'Gone', 429: 'Too Many Requests',
-    500: 'Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout'
+    500: 'Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout',
+    520: 'Unknown Error (Cloudflare)', 521: 'Web Server Is Down (Cloudflare)', 522: 'Connection Timed Out (Cloudflare)', 523: 'Origin Unreachable (Cloudflare)',
+    524: 'Timeout Occurred (Cloudflare)', 525: 'SSL Handshake Failed (Cloudflare)', 526: 'Invalid SSL Certificate (Cloudflare)', 530: 'Origin Error (Cloudflare)'
   };
 
   function hopKind(h) {
@@ -87,6 +89,7 @@
     if (h.type === 'meta') return 'Client-side redirect. Slower, and weaker than a server 301.';
     if (h.type === 'js') return 'Client-side redirect. Crawlers must render JavaScript to follow it.';
     if (k === 'ok') return 'Final destination.';
+    if (h.status >= 520 && h.status <= 530) return 'Cloudflare reached the site but the server behind it failed to answer properly.';
     return h.error || 'This URL returns an error.';
   }
 
@@ -144,6 +147,10 @@
     function add(s, label, detail, w) { out.push({ s: s, label: label, detail: detail, w: w || 1 }); }
 
     if (t.error && !a.hops.length) { add('fail', 'Could not reach this URL', t.error, 4); return out; }
+    if (t.http_attempt) {
+      var ha = t.http_attempt, code = ha.status ? ha.status + (STATUS[ha.status] ? ' ' + STATUS[ha.status] : '') : 'no response';
+      add('warn', 'The http:// version fails (' + code + ')', t.hsts_preload ? 'Browsers never request it because this domain is HSTS preloaded, so visitors are not affected. Old http:// links and some crawlers still hit this error.' : 'Anyone following an old http:// link may see an error. Redirect http to https at the server or CDN.', 2);
+    }
     if (t.loop) add('fail', 'Redirect loop', 'The chain points back to a URL it already visited, so browsers and crawlers give up.', 5);
     if (t.too_many) add('fail', 'Too many redirects', 'Stopped after 10 hops. Browsers give up around 20, Google after about 10.', 5);
 
@@ -463,10 +470,16 @@
       '<div class="otog-sum-actions"><button type="button" class="otog-btn" data-act="replay">' + ICON.play + 'Replay</button><button type="button" class="otog-btn" data-act="refresh">' + ICON.refresh + 'Re-trace fresh</button>' +
       '<button type="button" class="otog-btn" data-act="share">' + ICON.share + 'Copy report link</button></div></div>' +
       ringHTML(sc, g) + '</section>';
+    var notice = '';
+    if (t.http_attempt) {
+      var ha = t.http_attempt;
+      notice = '<div class="otrc-notice otog-in" style="--d:.04s">' + ICON.shield + '<div><b>We switched to https:// for you.</b><p>' + esc(ha.url) + ' returned ' + esc(ha.status ? ha.status + (STATUS[ha.status] ? ' ' + STATUS[ha.status] : '') : 'no response') + (ha.server && !/cloudflare/i.test(STATUS[ha.status] || '') ? ' from ' + esc(ha.server) : '') + '. ' +
+        (t.hsts_preload ? 'This domain is on the HSTS preload list, so browsers jump straight to https:// and real visitors never see that error. Below is the https:// trail visitors actually take.' : 'Browsers that remember this site\'s HTTPS setting skip http:// entirely. Below is the https:// trail, which is what most visitors take.') + '</p></div></div>';
+    }
     var trail = '<section class="otog-card otrc-trail-card otog-in" style="--d:.08s"><div class="otog-sec-head"><div><h3>The redirect trail</h3><p>Every hop in order. Highlighted parts show what changed.</p></div>' +
       '<div class="otrc-legend"><span class="k-perm">Permanent</span><span class="k-temp">Temporary</span><span class="k-client">Client-side</span><span class="k-ok">Final</span><span class="k-wall">Bot wall</span><span class="k-err">Error</span></div></div>' + timelineHTML(a) + '</section>';
     var two = '<div class="otog-two otog-in" style="--d:.16s"><section class="otog-card otog-checks"><div class="otog-sec-head"><div><h3>Checklist</h3><p>' + counts.pass + ' passed, ' + counts.warn + ' warnings, ' + counts.fail + ' errors.</p></div></div>' + checklistHTML(list) + '</section>' + fixHTML(f) + '</div>';
-    this.results.innerHTML = summary + trail + two + '<p class="otog-foot">Checked ' + new Date(this.last.checked_at).toLocaleString() + '. Results are cached for 10 minutes, use Re-trace fresh after changing a redirect.</p>';
+    this.results.innerHTML = summary + notice + trail + two + '<p class="otog-foot">Checked ' + new Date(this.last.checked_at).toLocaleString() + '. Results are cached for 10 minutes, use Re-trace fresh after changing a redirect.</p>';
     this.f = f;
     this.bindCommon();
     animateRing(this.results);

@@ -157,6 +157,33 @@ final class OTRC_Plugin {
 			}
 			$trace          = self::trace( $url, $ua, $start );
 			$trace['input'] = $raw;
+
+			// If the plain http:// door is broken (common behind Cloudflare), try https:// too.
+			// Browsers often never use http:// at all thanks to HSTS, so the https trail is what visitors see.
+			$first = isset( $trace['hops'][0] ) ? $trace['hops'][0] : null;
+			if ( ! $variants && 0 === stripos( $url, 'http://' ) && $first && ( (int) $first['status'] >= 500 || 0 === (int) $first['status'] ) && microtime( true ) - $start < self::TIME_BUDGET ) {
+				$https = self::trace( 'https://' . substr( $url, 7 ), $ua, $start );
+				$last  = end( $https['hops'] );
+				if ( $last && ( 'final' === $last['type'] || 'blocked' === $last['type'] ) && (int) $last['status'] < 500 ) {
+					$hsts = '';
+					foreach ( $https['hops'] as $hp ) {
+						if ( ! empty( $hp['headers']['strict-transport-security'] ) ) {
+							$hsts = $hp['headers']['strict-transport-security'];
+							break;
+						}
+					}
+					$https['input']         = $raw;
+					$https['http_attempt']  = array(
+						'url'    => $url,
+						'status' => (int) $first['status'],
+						'error'  => isset( $first['error'] ) ? $first['error'] : '',
+						'server' => isset( $first['headers']['server'] ) ? $first['headers']['server'] : '',
+					);
+					$https['hsts']          = $hsts;
+					$https['hsts_preload']  = (bool) preg_match( '/preload/i', $hsts );
+					$trace = $https;
+				}
+			}
 			set_transient( $key, $trace, 600 );
 			$results[] = $trace;
 		}
