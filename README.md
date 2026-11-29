@@ -18,7 +18,7 @@ A free, self-hosted Open Graph checker and OG image tester you can drop on any W
 
 ## Install
 
-1. Download the latest zip from [Releases](../../releases) (or zip the `ot-og-tester` folder yourself).
+1. Download **[ot-og-tester-1.2.0.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.2.0.zip)** (or zip the `ot-og-tester` folder yourself).
 2. In WordPress go to **Plugins › Add New › Upload Plugin**, choose the zip and activate it.
 3. Add `[og_tester]` to any page.
 
