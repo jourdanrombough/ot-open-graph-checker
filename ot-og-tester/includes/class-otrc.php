@@ -195,6 +195,7 @@ final class OTRC_Plugin {
 			'canonical' => '',
 			'robots'    => '',
 			'title'     => '',
+			'blocked'   => '',
 			'total_ms'  => 0,
 			'cached'    => false,
 		);
@@ -244,7 +245,7 @@ final class OTRC_Plugin {
 			$status  = (int) wp_remote_retrieve_response_code( $res );
 			$headers = wp_remote_retrieve_headers( $res );
 			$hdr     = array();
-			foreach ( array( 'location', 'server', 'cache-control', 'content-type', 'x-robots-tag', 'x-redirect-by', 'strict-transport-security', 'cf-cache-status', 'x-cache', 'age', 'vary' ) as $h ) {
+			foreach ( array( 'location', 'server', 'cache-control', 'content-type', 'x-robots-tag', 'x-redirect-by', 'strict-transport-security', 'cf-cache-status', 'x-cache', 'age', 'vary', 'cf-ray', 'cf-mitigated', 'x-sucuri-id', 'x-iinfo', 'x-datadome', 'x-amz-cf-id', 'x-akamai-transformed' ) as $h ) {
 				if ( isset( $headers[ $h ] ) ) {
 					$v         = $headers[ $h ];
 					$hdr[ $h ] = is_array( $v ) ? implode( ', ', $v ) : (string) $v;
@@ -274,8 +275,19 @@ final class OTRC_Plugin {
 				continue;
 			}
 
-			// Client-side redirects hidden inside a 200 page.
 			$body = (string) wp_remote_retrieve_body( $res );
+
+			// Bot protection (Akamai, Cloudflare, CloudFront...) turning the checker away.
+			$wall = self::detect_wall( $status, $hdr, $body );
+			if ( $wall ) {
+				$hop['type'] = 'blocked';
+				$hop['wall'] = $wall;
+				$hops[]      = $hop;
+				$out['blocked'] = $wall;
+				break;
+			}
+
+			// Client-side redirects hidden inside a 200 page.
 			if ( $status >= 200 && $status < 300 && '' !== $body && false !== stripos( isset( $hdr['content-type'] ) ? $hdr['content-type'] : 'text/html', 'html' ) ) {
 				$client = self::client_redirect( $body, $current );
 				if ( $client && $client['url'] !== $current ) {
@@ -312,6 +324,43 @@ final class OTRC_Plugin {
 		$last             = end( $hops );
 		$out['final_url'] = $last ? $last['url'] : $url;
 		return $out;
+	}
+
+	/**
+	 * Recognize a bot-protection wall so it is not reported as a broken page.
+	 * Returns the vendor name (or a generic label), or '' when it is a real response.
+	 */
+	public static function detect_wall( $status, $hdr, $body ) {
+		$server = strtolower( isset( $hdr['server'] ) ? $hdr['server'] : '' );
+		$cache  = strtolower( isset( $hdr['x-cache'] ) ? $hdr['x-cache'] : '' );
+		$vendor = '';
+		if ( false !== strpos( $server, 'akamai' ) || isset( $hdr['x-akamai-transformed'] ) ) {
+			$vendor = 'Akamai';
+		} elseif ( false !== strpos( $server, 'cloudflare' ) || isset( $hdr['cf-mitigated'] ) ) {
+			$vendor = 'Cloudflare';
+		} elseif ( false !== strpos( $server, 'cloudfront' ) || false !== strpos( $cache, 'cloudfront' ) || isset( $hdr['x-amz-cf-id'] ) ) {
+			$vendor = 'Amazon CloudFront';
+		} elseif ( false !== strpos( $server, 'sucuri' ) || isset( $hdr['x-sucuri-id'] ) ) {
+			$vendor = 'Sucuri';
+		} elseif ( isset( $hdr['x-iinfo'] ) || false !== stripos( $body, 'incapsula' ) ) {
+			$vendor = 'Imperva';
+		} elseif ( isset( $hdr['x-datadome'] ) || false !== strpos( $server, 'datadome' ) ) {
+			$vendor = 'DataDome';
+		}
+		$snippet   = substr( $body, 0, 60000 );
+		$challenge = (bool) preg_match( '/Access Denied|Just a moment|Attention Required|Pardon Our Interruption|captcha|are you a robot|Request unsuccessful|Checking your browser|cf-chl|_Incapsula_Resource|px-captcha|Reference #[0-9a-f.]+|bot detection|unusual traffic/i', $snippet );
+		$blocky    = in_array( (int) $status, array( 202, 401, 403, 405, 406, 429, 503, 999 ), true );
+
+		if ( isset( $hdr['cf-mitigated'] ) ) {
+			return 'Cloudflare';
+		}
+		if ( $blocky && ( $vendor || $challenge ) ) {
+			return $vendor ? $vendor : 'bot protection';
+		}
+		if ( $status >= 200 && $status < 300 && $challenge && $vendor && strlen( wp_strip_all_tags( $snippet ) ) < 4000 ) {
+			return $vendor;
+		}
+		return '';
 	}
 
 	/**

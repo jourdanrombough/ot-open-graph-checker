@@ -35,11 +35,12 @@ An animated 301 redirect checker. Paste a URL and watch every hop light up along
 - **Bulk mode** traces up to 50 URLs with live progress, clickable rows and CSV export
 - **Browser or Googlebot** user agent, since some sites redirect bots differently
 - **Fix-it rules** for Apache, Nginx and WordPress redirect plugins
+- **Bot wall detection:** when a site like McDonald's or Amazon blocks server requests with Akamai, Cloudflare or CloudFront, the checker labels it as a bot wall instead of a broken page
 - Response headers for every hop, shareable report links and reduced-motion support
 
 ## Install
 
-1. Download **[ot-og-tester-1.3.0.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.3.0.zip)** (or zip the `ot-og-tester` folder yourself).
+1. Download **[ot-og-tester-1.3.1.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.3.1.zip)** (or zip the `ot-og-tester` folder yourself).
 2. In WordPress go to **Plugins › Add New › Upload Plugin**, choose the zip and activate it.
 3. Add `[og_tester]` or `[redirect_checker]` to any page.
 
@@ -84,6 +85,8 @@ The browser cannot read other sites' HTML because of CORS, so the plugin adds sm
 | `otog_load_fonts` | `true` (loads Roboto and Roboto Mono from Google Fonts) |
 
 ## Changelog
+
+**1.3.1**: Recognizes bot protection walls (Akamai, Cloudflare, CloudFront, Sucuri, Imperva, DataDome) and labels them instead of reporting a broken page.
 
 **1.3.0**: New animated Redirect Checker with chain tracing, all versions mode, bulk mode with CSV, Googlebot user agent and fix-it rules. Plugin renamed OT SEO Tools.
 

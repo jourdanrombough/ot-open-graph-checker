@@ -1,4 +1,4 @@
-/* OT Redirect Checker v1.3.0
+/* OT Redirect Checker v1.3.1
    Builds on og-tester.css (brand variables, shell, form, cards, checklist, score ring). */
 
 .otrc {
@@ -7,10 +7,11 @@
   --k-client: #1b5083; --k-client-bg: #e4ecf6;
   --k-ok: #5a9e1e;    --k-ok-bg: #edf7e2;
   --k-err: #d64545;   --k-err-bg: #fdeaea;
+  --k-wall: #6b5bd2;  --k-wall-bg: #efecfc;
 }
 .otog--dark.otrc {
   --k-perm-bg: rgba(47, 155, 234, .16); --k-temp-bg: rgba(255, 194, 77, .14); --k-client-bg: rgba(211, 227, 242, .12);
-  --k-ok-bg: rgba(159, 211, 106, .14); --k-err-bg: rgba(255, 122, 122, .14); --k-client: #a9c6e6; --k-ok: #9fd36a; --k-temp: #ffc24d; --k-err: #ff7a7a;
+  --k-ok-bg: rgba(159, 211, 106, .14); --k-err-bg: rgba(255, 122, 122, .14); --k-wall: #b7acff; --k-wall-bg: rgba(183, 172, 255, .14); --k-client: #a9c6e6; --k-ok: #9fd36a; --k-temp: #ffc24d; --k-err: #ff7a7a;
 }
 
 /* ---------- Controls ---------- */
@@ -197,3 +198,17 @@
   .otrc-bulk-foot { flex-direction: column; align-items: stretch; padding: 10px; }
   .otrc-bulk-foot .otog-go { width: 100%; justify-content: center; }
 }
+
+/* ---------- Bot walls (v1.3.1) ---------- */
+.otrc-hop--wall { --kc: var(--k-wall); --kb: var(--k-wall-bg); }
+.otrc-pill--wall { color: #fff; background: var(--k-wall); }
+.otrc-code--wall { color: var(--k-wall); background: var(--k-wall-bg); }
+.otrc-flag--wall { color: #fff; background: var(--k-wall); }
+.otrc-legend .k-wall::before { background: var(--k-wall); }
+.otrc-hop--wall.is-last .otrc-node { background: var(--k-wall-bg); }
+.otrc-brow.is-wall { --row: var(--k-wall); }
+.otrc-counters .c-wall b { color: var(--k-wall); }
+.otrc-wallnote { display: flex; gap: 14px; align-items: flex-start; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--k-wall-bg); border: 1px solid rgba(107, 91, 210, .25); }
+.otrc-wallnote svg { flex: none; width: 22px; height: 22px; color: var(--k-wall); margin-top: 2px; }
+.otog .otrc-wallnote p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--otog-body); font-weight: 300; }
+.otog .otrc-wallnote b { color: var(--otog-text); font-weight: 600; }

@@ -4,7 +4,7 @@ Tags: open graph, redirect checker, 301 redirect, seo, meta tags
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 
 Free public SEO tools you can drop on any page: an Open Graph checker and an animated 301 redirect checker.
@@ -58,6 +58,9 @@ otog_client_ip (string, use this to read CF-Connecting-IP behind Cloudflare),
 otog_load_fonts (bool, default true)
 
 == Changelog ==
+
+= 1.3.1 =
+* Redirect Checker recognizes bot protection walls (Akamai, Cloudflare, CloudFront, Sucuri, Imperva, DataDome) and explains them instead of reporting a broken page.
 
 = 1.3.0 =
 * New [redirect_checker] tool: animated redirect chain tracing, all versions mode, bulk mode with CSV, Googlebot user agent and fix-it rules.

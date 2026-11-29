@@ -1,4 +1,4 @@
-/* OT Redirect Checker v1.3.0 */
+/* OT Redirect Checker v1.3.1 */
 (function () {
   'use strict';
 
@@ -51,6 +51,7 @@
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>'
   };
 
@@ -62,6 +63,7 @@
   };
 
   function hopKind(h) {
+    if (h.type === 'blocked') return 'wall';
     if (h.type === 'error' || !h.status) return 'err';
     if (h.type === 'meta' || h.type === 'js') return 'client';
     if (h.status === 301 || h.status === 308) return 'perm';
@@ -71,13 +73,15 @@
   }
   function hopCode(h) { return h.type === 'meta' ? 'META' : h.type === 'js' ? 'JS' : (h.status ? String(h.status) : 'ERR'); }
   function hopLabel(h) {
+    if (h.type === 'blocked') return 'Blocked by ' + (h.wall === 'bot protection' ? 'bot protection' : h.wall + ' bot protection');
     if (h.type === 'meta') return 'Meta refresh' + (h.delay ? ' after ' + h.delay + 's' : '');
     if (h.type === 'js') return 'JavaScript redirect';
     if (h.type === 'error' || !h.status) return 'No response';
     return STATUS[h.status] || 'HTTP ' + h.status;
   }
-  function hopNote(h) {
+  function hopNote(h, ua) {
     var k = hopKind(h);
+    if (k === 'wall') return 'The site turned away our checker, not your visitors. Every hop before this is accurate.' + (ua === 'googlebot' ? ' Sites verify Googlebot by IP address, so a checker posing as Googlebot is often blocked.' : '');
     if (k === 'perm') return 'Permanent redirect. Passes link equity.';
     if (k === 'temp') return 'Temporary redirect. Search engines may keep the old URL.';
     if (h.type === 'meta') return 'Client-side redirect. Slower, and weaker than a server 301.';
@@ -121,11 +125,12 @@
   /* ---------------------------------------------------------------- */
 
   function analyze(t) {
-    var hops = t.hops || [], redirects = hops.filter(function (h) { return h.type !== 'final' && h.type !== 'error'; });
+    var hops = t.hops || [], redirects = hops.filter(function (h) { return h.type !== 'final' && h.type !== 'error' && h.type !== 'blocked'; });
     var last = hops[hops.length - 1] || {};
     var finalOk = last.type === 'final' && last.status >= 200 && last.status < 300;
+    var blocked = last.type === 'blocked';
     return {
-      t: t, hops: hops, redirects: redirects, last: last, finalOk: finalOk,
+      t: t, hops: hops, redirects: redirects, last: last, finalOk: finalOk, blocked: blocked, reached: finalOk || blocked,
       count: redirects.length,
       temp: redirects.filter(function (h) { return hopKind(h) === 'temp'; }),
       client: redirects.filter(function (h) { return hopKind(h) === 'client'; }),
@@ -142,7 +147,8 @@
     if (t.loop) add('fail', 'Redirect loop', 'The chain points back to a URL it already visited, so browsers and crawlers give up.', 5);
     if (t.too_many) add('fail', 'Too many redirects', 'Stopped after 10 hops. Browsers give up around 20, Google after about 10.', 5);
 
-    if (a.last.type === 'error') add('fail', 'Chain ends with no response', a.last.error || 'The last URL did not answer.', 4);
+    if (a.blocked) add('warn', 'Final URL blocked our checker (' + a.last.wall + ')', 'That is the site\'s bot protection, not a broken page. Open ' + a.last.url + ' in your browser to confirm it loads normally.', 4);
+    else if (a.last.type === 'error') add('fail', 'Chain ends with no response', a.last.error || 'The last URL did not answer.', 4);
     else if (a.finalOk) add('pass', 'Lands on a ' + a.last.status + ' page', 'The final URL loads normally.', 4);
     else if (a.last.status) add('fail', 'Lands on a ' + a.last.status + ' ' + (STATUS[a.last.status] || 'error'), 'The redirect sends visitors and link equity to a page that does not work.', 4);
 
@@ -158,6 +164,7 @@
 
     if (a.client.length) add('warn', 'Client-side redirect found (' + a.client.map(hopCode).join(', ') + ')', 'Meta refresh and JavaScript redirects are slower and less reliable than a server-side 301.', 2);
     if (a.downgrade) add('fail', 'HTTPS downgrade', 'A hop goes from https back to http, which browsers flag and visitors notice.', 2);
+    if (a.blocked && /^https:/i.test(a.last.url)) add('pass', 'Destination is HTTPS', 'Secure destination.', 2);
     if (a.finalOk) {
       if (/^http:/i.test(a.last.url)) add('warn', 'Final URL is not HTTPS', 'Serve the destination over https.', 2);
       else add('pass', 'Final URL is HTTPS', 'Secure destination.', 2);
@@ -187,6 +194,7 @@
     var t = a.t;
     if (t.error && !a.hops.length) return 'Could not reach this URL';
     if (t.loop) return 'Redirect loop detected';
+    if (a.blocked) return a.count ? a.count + ' redirect' + (a.count > 1 ? 's' : '') + ', then a bot wall' : 'Blocked by ' + a.last.wall + ' bot protection';
     if (!a.count) return a.finalOk ? 'No redirects. It lands directly.' : 'No redirect, but the page returns ' + (a.last.status || 'an error');
     var tail = a.finalOk ? ' to a working page' : a.last.status ? ' to a ' + a.last.status : ' to a dead end';
     return a.count + ' redirect' + (a.count > 1 ? 's' : '') + tail;
@@ -198,7 +206,7 @@
 
   function fixes(a) {
     var start = parse(a.t.url), fin = parse(a.last.url);
-    if (!start || !fin || !a.finalOk) return null;
+    if (!start || !fin || !a.reached) return null;
     var needs = a.count >= 2 || a.temp.length || a.client.length;
     var host = fin.host, finalUrl = fin.href, path = start.pathname + start.search;
     var sameSite = bare(start.host).toLowerCase() === bare(fin.host).toLowerCase();
@@ -250,16 +258,16 @@
     }).join('') + '</div>';
   }
 
-  function hopHTML(h, i, hops, loop) {
+  function hopHTML(h, i, hops, loop, ua) {
     var k = hopKind(h), prev = i ? hops[i - 1].url : null, last = i === hops.length - 1;
     var ch = h.next ? changes(h.url, h.next) : [];
     var hdr = h.headers || {}, hk = Object.keys(hdr);
-    var flag = last ? (loop ? '<span class="otrc-flag otrc-flag--err">' + ICON.loop + 'Loops back</span>' : k === 'ok' ? '<span class="otrc-flag otrc-flag--ok">' + ICON.flag + 'Destination</span>' : k === 'err' || (h.status >= 400) ? '<span class="otrc-flag otrc-flag--err">' + ICON.fail + 'Dead end</span>' : '') : '';
+    var flag = last ? (k === 'wall' ? '<span class="otrc-flag otrc-flag--wall">' + ICON.shield + 'Bot wall</span>' : loop ? '<span class="otrc-flag otrc-flag--err">' + ICON.loop + 'Loops back</span>' : k === 'ok' ? '<span class="otrc-flag otrc-flag--ok">' + ICON.flag + 'Destination</span>' : k === 'err' || (h.status >= 400) ? '<span class="otrc-flag otrc-flag--err">' + ICON.fail + 'Dead end</span>' : '') : '';
     return '<li class="otrc-hop otrc-hop--' + k + (last ? ' is-last' : '') + '" data-i="' + i + '">' +
       '<div class="otrc-node"><span>' + (i + 1) + '</span></div>' +
       '<div class="otrc-hop-card">' +
       '<div class="otrc-hop-top"><span class="otrc-code otrc-code--' + k + '">' + esc(hopCode(h)) + '</span>' +
-      '<div class="otrc-hop-title"><b>' + esc(hopLabel(h)) + '</b><small>' + esc(hopNote(h)) + '</small></div>' +
+      '<div class="otrc-hop-title"><b>' + esc(hopLabel(h)) + '</b><small>' + esc(hopNote(h, ua)) + '</small></div>' +
       flag + '<span class="otrc-ms">' + (h.ms != null ? h.ms + ' ms' : '') + '</span></div>' +
       '<div class="otrc-url">' + diffUrl(h.url, prev) + '</div>' +
       (h.next ? '<div class="otrc-next"><span>' + ICON.arrow + 'Sends to</span><code>' + esc(h.next) + '</code></div>' : '') +
@@ -270,8 +278,10 @@
       '</li>';
   }
 
+  var CUR_UA = 'browser';
   function timelineHTML(a) {
-    return '<ol class="otrc-trail">' + a.hops.map(function (h, i) { return hopHTML(h, i, a.hops, a.t.loop); }).join('') + '</ol>';
+    return '<ol class="otrc-trail">' + a.hops.map(function (h, i) { return hopHTML(h, i, a.hops, a.t.loop, CUR_UA); }).join('') + '</ol>' +
+      (a.blocked ? '<div class="otrc-wallnote">' + ICON.shield + '<p><b>Why a bot wall?</b> Big sites put services like ' + esc(a.last.wall === 'bot protection' ? 'Akamai or Cloudflare' : a.last.wall) + ' in front of their pages to stop scrapers, and they often block requests from servers. Your visitors get through normally. The redirects above are real, only the last response is the bot filter talking.</p></div>' : '');
   }
 
   async function playTimeline(root) {
@@ -441,19 +451,20 @@
 
   /* ----- Single ----- */
   App.prototype.showSingle = function (t) {
+    CUR_UA = this.ua;
     var self = this, a = analyze(t), list = checks(a), sc = score(list), g = grade(sc), f = fixes(a);
     var counts = { pass: 0, warn: 0, fail: 0 }; list.forEach(function (c) { counts[c.s]++; });
     var summary = '<section class="otog-card otog-summary otog-in otrc-summary">' +
       '<div class="otog-sum-main"><div class="otog-sum-site">' + (this.ua === 'googlebot' ? 'Traced as Googlebot' : 'Traced as a browser') + (t.cached ? ' · cached' : '') + '</div>' +
       '<h3 class="otog-sum-title">' + esc(verdict(a)) + '</h3>' + strip(a.hops, true) +
       '<div class="otrc-endpoints"><div><span>Start</span><code>' + esc(t.url || t.input) + '</code></div><div><span>Lands on</span><code>' + esc(a.last.url || '') + '</code></div></div>' +
-      '<div class="otog-pills"><span class="otog-pill ' + (a.finalOk ? 'is-ok' : 'is-bad') + '">Final ' + esc(a.last.status || 'ERR') + '</span>' +
+      '<div class="otog-pills"><span class="otog-pill ' + (a.finalOk ? 'is-ok' : a.blocked ? 'is-warn' : 'is-bad') + '">' + (a.blocked ? 'Bot wall ' : 'Final ') + esc(a.last.status || 'ERR') + '</span>' +
       '<span class="otog-pill' + (a.count >= 2 ? ' is-warn' : '') + '">' + a.count + ' redirect' + (a.count === 1 ? '' : 's') + '</span><span class="otog-pill">' + (t.total_ms || 0) + ' ms</span></div>' +
       '<div class="otog-sum-actions"><button type="button" class="otog-btn" data-act="replay">' + ICON.play + 'Replay</button><button type="button" class="otog-btn" data-act="refresh">' + ICON.refresh + 'Re-trace fresh</button>' +
       '<button type="button" class="otog-btn" data-act="share">' + ICON.share + 'Copy report link</button></div></div>' +
       ringHTML(sc, g) + '</section>';
     var trail = '<section class="otog-card otrc-trail-card otog-in" style="--d:.08s"><div class="otog-sec-head"><div><h3>The redirect trail</h3><p>Every hop in order. Highlighted parts show what changed.</p></div>' +
-      '<div class="otrc-legend"><span class="k-perm">Permanent</span><span class="k-temp">Temporary</span><span class="k-client">Client-side</span><span class="k-ok">Final</span><span class="k-err">Error</span></div></div>' + timelineHTML(a) + '</section>';
+      '<div class="otrc-legend"><span class="k-perm">Permanent</span><span class="k-temp">Temporary</span><span class="k-client">Client-side</span><span class="k-ok">Final</span><span class="k-wall">Bot wall</span><span class="k-err">Error</span></div></div>' + timelineHTML(a) + '</section>';
     var two = '<div class="otog-two otog-in" style="--d:.16s"><section class="otog-card otog-checks"><div class="otog-sec-head"><div><h3>Checklist</h3><p>' + counts.pass + ' passed, ' + counts.warn + ' warnings, ' + counts.fail + ' errors.</p></div></div>' + checklistHTML(list) + '</section>' + fixHTML(f) + '</div>';
     this.results.innerHTML = summary + trail + two + '<p class="otog-foot">Checked ' + new Date(this.last.checked_at).toLocaleString() + '. Results are cached for 10 minutes, use Re-trace fresh after changing a redirect.</p>';
     this.f = f;
@@ -467,8 +478,9 @@
 
   /* ----- Variants ----- */
   App.prototype.showVariants = function (j) {
+    CUR_UA = this.ua;
     var self = this, rows = j.results.map(function (t) { return { t: t, a: analyze(t) }; });
-    var finals = {}, ok = rows.filter(function (r) { return r.a.finalOk; });
+    var finals = {}, ok = rows.filter(function (r) { return r.a.reached; });
     ok.forEach(function (r) { finals[norm(r.a.last.url)] = r.a.last.url; });
     var finalKeys = Object.keys(finals), converge = ok.length === rows.length && finalKeys.length === 1;
     var maxHops = Math.max.apply(null, rows.map(function (r) { return r.a.count; }));
@@ -478,10 +490,10 @@
     list.push(maxHops <= 1 ? { s: 'pass', label: 'Every version needs one hop or less', detail: 'Ideal setup.', w: 3 } : { s: maxHops === 2 ? 'warn' : 'fail', label: 'Some versions take ' + maxHops + ' hops', detail: 'Use a single rule that fixes protocol and host at the same time.', w: 3 });
     var temps = rows.filter(function (r) { return r.a.temp.length; }).length;
     list.push(temps ? { s: 'warn', label: temps + ' version' + (temps > 1 ? 's use' : ' uses') + ' a temporary redirect', detail: 'Canonical host redirects should be 301 or 308.', w: 2 } : { s: 'pass', label: 'All host redirects are permanent', detail: '301 or 308 throughout.', w: 2 });
-    var direct = rows.filter(function (r) { return r.a.count === 0 && r.a.finalOk; }).length;
+    var direct = rows.filter(function (r) { return r.a.count === 0 && r.a.reached; }).length;
     list.push(direct === 1 ? { s: 'pass', label: 'Exactly one version serves the page', detail: 'Everything else redirects to it.', w: 2 } : { s: direct ? 'warn' : 'fail', label: direct ? direct + ' versions serve the page directly' : 'No version serves the page directly', detail: direct ? 'Duplicate versions split your signals. Redirect all but one.' : 'Check for loops or errors below.', w: 2 });
     var sc = score(list), g = grade(sc);
-    var okRows = rows.filter(function (r) { return r.a.finalOk; }).sort(function (x, y) { return y.a.count - x.a.count; });
+    var okRows = rows.filter(function (r) { return r.a.reached; }).sort(function (x, y) { return y.a.count - x.a.count; });
     var f = okRows.length ? fixes(okRows[0].a) : null;
     if (f) f.needs = maxHops > 1 || temps > 0 || !converge;
     var summary = '<section class="otog-card otog-summary otog-in otrc-summary"><div class="otog-sum-main"><div class="otog-sum-site">All versions · ' + (this.ua === 'googlebot' ? 'Googlebot' : 'Browser') + '</div>' +
@@ -492,7 +504,7 @@
       rows.map(function (r, i) {
         var lab = (r.t.url || '').replace(/^(https?:\/\/)(www\.)?([^/]+).*/, function (m, p, w, h) { return '<b>' + p + '</b>' + (w ? '<em>www.</em>' : '') + h; });
         return '<button type="button" class="otrc-vrow" data-v="' + i + '" style="--i:' + i + '"><span class="otrc-vlabel">' + lab + '</span>' + strip(r.a.hops, true) +
-          '<span class="otrc-vhops otrc-vhops--' + (r.a.count <= 1 && r.a.finalOk ? 'ok' : r.a.count === 2 ? 'warn' : 'bad') + '">' + (r.a.finalOk ? r.a.count + ' hop' + (r.a.count === 1 ? '' : 's') : 'Broken') + '</span></button>';
+          '<span class="otrc-vhops otrc-vhops--' + (r.a.count <= 1 && r.a.reached ? 'ok' : r.a.count === 2 ? 'warn' : 'bad') + '">' + (r.a.reached ? r.a.count + ' hop' + (r.a.count === 1 ? '' : 's') + (r.a.blocked ? ' + wall' : '') : 'Broken') + '</span></button>';
       }).join('') + '<div class="otrc-vdetail"></div></section>';
     var two = '<div class="otog-two otog-in" style="--d:.16s"><section class="otog-card otog-checks"><div class="otog-sec-head"><div><h3>Checklist</h3><p>Canonical host health.</p></div></div>' + checklistHTML(list) + '</section>' + fixHTML(f) + '</div>';
     this.results.innerHTML = summary + grid + two;
@@ -515,16 +527,17 @@
 
   /* ----- Bulk ----- */
   App.prototype.runBulk = async function (refresh) {
+    CUR_UA = this.ua;
     var self = this, urls = this.bulkUrls().slice(0, 50);
     if (!urls.length) { this.ta.focus(); return; }
     this.status.innerHTML = '';
     this.root.querySelectorAll('.otog-go').forEach(function (b) { b.disabled = true; });
     this.results.innerHTML = '<section class="otog-card otog-in otrc-bulkres"><div class="otog-sec-head"><div><h3>Bulk trace</h3><p data-prog>Tracing 0 of ' + urls.length + '</p></div>' +
       '<div class="otrc-bulk-actions"><button type="button" class="otog-btn" data-csv-copy disabled>Copy CSV</button><button type="button" class="otog-btn otog-btn--accent" data-csv-dl disabled>' + ICON.download + 'Download CSV</button></div></div>' +
-      '<div class="otrc-progress"><span></span></div><div class="otrc-counters"><div class="c-ok"><b data-c="clean">0</b><span>Clean</span></div><div class="c-warn"><b data-c="chain">0</b><span>Chains</span></div><div class="c-bad"><b data-c="broken">0</b><span>Broken or loops</span></div><div><b data-c="hops">0</b><span>Total hops</span></div></div>' +
+      '<div class="otrc-progress"><span></span></div><div class="otrc-counters"><div class="c-ok"><b data-c="clean">0</b><span>Clean</span></div><div class="c-warn"><b data-c="chain">0</b><span>Chains</span></div><div class="c-bad"><b data-c="broken">0</b><span>Broken or loops</span></div><div class="c-wall"><b data-c="wall">0</b><span>Bot walls</span></div></div>' +
       '<div class="otrc-table-wrap"><table class="otrc-table"><thead><tr><th>#</th><th>Start URL</th><th>Trail</th><th>Final</th><th>Lands on</th><th>Time</th></tr></thead><tbody></tbody></table></div><div class="otrc-bdetail"></div></section>';
     var R = this.results, tbody = R.querySelector('tbody'), prog = R.querySelector('[data-prog]'), bar = R.querySelector('.otrc-progress span');
-    var rows = [], cnt = { clean: 0, chain: 0, broken: 0, hops: 0 }, batch = this.cfg.batch || 5;
+    var rows = [], cnt = { clean: 0, chain: 0, broken: 0, wall: 0 }, batch = this.cfg.batch || 5;
     this.rows = rows;
     R.querySelector('.otrc-bulkres').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
     for (var i = 0; i < urls.length; i += batch) {
@@ -534,13 +547,13 @@
         for (var k = 0; k < j.results.length; k++) {
           var t = j.results[k], a = analyze(t), n = rows.length;
           rows.push({ t: t, a: a });
-          var broken = !a.finalOk || t.loop, chain = !broken && a.count >= 2;
-          cnt.hops += a.count; if (broken) cnt.broken++; else if (chain) cnt.chain++; else cnt.clean++;
+          var broken = !a.reached || t.loop, chain = !broken && a.count >= 2;
+          if (broken) cnt.broken++; else if (a.blocked) cnt.wall++; else if (chain) cnt.chain++; else cnt.clean++;
           var tr = document.createElement('tr');
-          tr.className = 'otrc-brow ' + (broken ? 'is-bad' : chain ? 'is-warn' : 'is-ok');
+          tr.className = 'otrc-brow ' + (broken ? 'is-bad' : a.blocked ? 'is-wall' : chain ? 'is-warn' : 'is-ok');
           tr.setAttribute('data-r', n);
           tr.innerHTML = '<td>' + (n + 1) + '</td><td class="otrc-cell-url">' + esc(t.url || t.input) + '</td><td>' + (a.hops.length ? strip(a.hops, true) : '<span class="otrc-pill otrc-pill--err">ERR</span>') + '</td>' +
-            '<td><span class="otrc-code otrc-code--' + (a.finalOk ? 'ok' : 'err') + ' otrc-code--sm">' + esc(a.last.status || 'ERR') + '</span></td><td class="otrc-cell-url">' + esc(a.last.url || t.error || '') + '</td><td>' + (t.total_ms || 0) + ' ms</td>';
+            '<td><span class="otrc-code otrc-code--' + (a.finalOk ? 'ok' : a.blocked ? 'wall' : 'err') + ' otrc-code--sm">' + esc(a.last.status || 'ERR') + '</span></td><td class="otrc-cell-url">' + esc(a.last.url || t.error || '') + '</td><td>' + (t.total_ms || 0) + ' ms</td>';
           tbody.appendChild(tr);
           await wait(90);
         }
