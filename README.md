@@ -54,6 +54,10 @@ Full SEO intel on any page or domain. Enter a URL, a short scan animation plays,
 
 ![Page Intel X-ray screenshot](docs/page-xray.png)
 
+| Headings on desktop | Image alt tags | Mobile view |
+|---|---|---|
+| ![X-ray of vuss.io with every heading boxed](docs/xray/page-intel-x-ray-vuss-desktop.webp) | ![X-ray tagging image alt text on vuss.io](docs/xray/page-intel-x-ray-vuss-alt.webp) | ![Mobile X-ray of optimizationtheory.com](docs/xray/page-intel-x-ray-ot-mobile.webp) |
+
 Settings live under **Settings > Page Intel**.
 
 ## Install
