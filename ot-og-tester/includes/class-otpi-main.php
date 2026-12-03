@@ -208,6 +208,18 @@ final class OT_Page_Intel {
 				),
 			)
 		);
+		register_rest_route(
+			'ot-page-intel/v1',
+			'/xray',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'rest_xray' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'url' => array( 'required' => true, 'type' => 'string' ),
+				),
+			)
+		);
 	}
 
 	private static function client_ip() {
@@ -339,6 +351,77 @@ final class OT_Page_Intel {
 			'ms'      => $ms,
 			'ssl_ok'  => $ssl,
 		);
+	}
+
+	/**
+	 * X-ray: hands the browser the page's raw HTML so it can be rendered in a
+	 * sandboxed, script-free frame with every heading boxed and labelled.
+	 */
+	public static function rest_xray( WP_REST_Request $req ) {
+		$s   = self::settings();
+		$url = OTPI_Analyzer::normalize_url( $req->get_param( 'url' ) );
+		if ( ! $url || self::host_blocked( wp_parse_url( $url, PHP_URL_HOST ) ) ) {
+			return new WP_Error( 'otpi_bad_url', 'Only public websites can be X-rayed.', array( 'status' => 400 ) );
+		}
+
+		$cache_key = 'otpi_x_' . md5( $url );
+		if ( $s['cache_minutes'] > 0 ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return rest_ensure_response( $cached );
+			}
+		}
+		if ( self::rate_limited( 'xray', (int) $s['rate_limit'] ) ) {
+			return new WP_Error( 'otpi_rate', 'You have hit the hourly limit. Try again a little later.', array( 'status' => 429 ) );
+		}
+
+		$current = $url;
+		$res     = null;
+		for ( $i = 0; $i < 6; $i++ ) {
+			$res = self::fetch( $current, array( 'timeout' => 15, 'limit' => 3 * MB_IN_BYTES ) );
+			if ( empty( $res['ok'] ) ) {
+				return new WP_Error( 'otpi_xray', 'Could not load the page: ' . ( $res['error'] ?? 'unknown error' ), array( 'status' => 422 ) );
+			}
+			$code = (int) $res['code'];
+			if ( $code >= 300 && $code < 400 && ! empty( $res['headers']['location'] ) ) {
+				$next = WP_Http::make_absolute_url( $res['headers']['location'], $current );
+				if ( ! $next || self::host_blocked( wp_parse_url( $next, PHP_URL_HOST ) ) ) {
+					return new WP_Error( 'otpi_xray', 'The page redirects somewhere we cannot follow.', array( 'status' => 422 ) );
+				}
+				$current = $next;
+				continue;
+			}
+			break;
+		}
+
+		$type = $res['headers']['content-type'] ?? '';
+		$body = (string) ( $res['body'] ?? '' );
+		if ( '' === $body || ( $type && false === stripos( $type, 'html' ) ) ) {
+			return new WP_Error( 'otpi_xray', 'That URL did not return an HTML page.', array( 'status' => 422 ) );
+		}
+		if ( ! preg_match( '//u', $body ) ) {
+			$charset = '';
+			if ( preg_match( '/charset=["\']?([\w-]+)/i', $type . ' ' . substr( $body, 0, 4000 ), $m ) ) {
+				$charset = $m[1];
+			}
+			$conv = ( $charset && function_exists( 'mb_convert_encoding' ) ) ? @mb_convert_encoding( $body, 'UTF-8', $charset ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$body = $conv ? $conv : wp_check_invalid_utf8( $body, true );
+		}
+		// Scripts never run in the X-ray frame, so drop them to keep the payload small.
+		$stripped = preg_replace( '#<script\b[^>]*>.*?</script\s*>#is', '', $body );
+		if ( is_string( $stripped ) ) {
+			$body = $stripped;
+		}
+
+		$out = array(
+			'final_url' => $current,
+			'status'    => (int) $res['code'],
+			'html'      => $body,
+		);
+		if ( $s['cache_minutes'] > 0 && strlen( $body ) < 900 * KB_IN_BYTES ) {
+			set_transient( $cache_key, $out, (int) $s['cache_minutes'] * MINUTE_IN_SECONDS );
+		}
+		return rest_ensure_response( $out );
 	}
 
 	public static function rest_psi( WP_REST_Request $req ) {

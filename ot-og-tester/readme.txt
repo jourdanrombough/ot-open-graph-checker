@@ -4,7 +4,7 @@ Tags: open graph, redirect checker, 301 redirect, seo, meta tags
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 
 Free public SEO tools you can drop on any page: an Open Graph checker, an animated 301 redirect checker and Page Intel, a full-screen on-page SEO report.
@@ -62,6 +62,11 @@ otog_client_ip (string, use this to read CF-Connecting-IP behind Cloudflare),
 otog_load_fonts (bool, default true)
 
 == Changelog ==
+
+= 1.5.0 =
+* Page Intel: new Page X-ray. The scanned page renders inside the report with every H1 to H6 boxed and labelled on screen, color coded by level.
+* X-ray flags headings that are hidden, empty, screen reader only or off screen, and can tag every image with its alt text (or NO ALT).
+* Desktop and mobile views, level filters, full screen mode and a clickable heading list that jumps to each box.
 
 = 1.4.0 =
 * Page Intel merged in as the third tool: [page_intel].

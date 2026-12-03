@@ -1,4 +1,4 @@
-/* OT Page Intel v1.0.0 */
+/* OT Page Intel v1.5.0 */
 (function () {
   'use strict';
 
@@ -38,7 +38,8 @@
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><path d="M7 14h10v7H7z"/></svg>',
     redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>',
-    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+    expand: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>'
   };
 
   function statusIcon(state) {
@@ -297,6 +298,7 @@
 
   var SECTIONS = [
     ['overview', 'Overview', null],
+    ['xray', 'Page X-ray', null],
     ['issues', 'Issues and fixes', null],
     ['index', 'Indexability', 'indexability'],
     ['meta', 'Title and meta', 'onpage'],
@@ -526,7 +528,7 @@
           { k: 'Skipped levels', v: hd.skips, state: hd.skips === 0 ? 'pass' : 'warning' },
           { k: 'Empty headings', v: hd.empty, state: hd.empty === 0 ? 'pass' : 'warning' },
           { k: 'Question headings', v: hd.questions }
-        ])) +
+        ]) + '<div class="otpi-btns"><button type="button" class="otpi-btn" data-jump="xray">' + I.expand + 'See them boxed on the page</button></div>') +
         card('Outline <small>' + plural(hd.total, 'heading') + '</small>', tree, 'otpi-card--scroll') +
       '</div></section>';
   }
@@ -780,11 +782,391 @@
     });
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Page X-ray: the real page, every heading boxed and labelled         */
+  /* ------------------------------------------------------------------ */
+
+  var XR = {
+    colors: { 1: '#ff2d55', 2: '#ff8a00', 3: '#f5c400', 4: '#18b26b', 5: '#1e88ff', 6: '#9b51e0' },
+    ink: { 1: '#fff', 2: '#fff', 3: '#1d1600', 4: '#fff', 5: '#fff', 6: '#fff' },
+    views: { d: { w: 1280, label: 'Desktop' }, m: { w: 390, label: 'Mobile' } }
+  };
+
+  function secXray(r, n) {
+    var hd = r.headings;
+    var chips = [1, 2, 3, 4, 5, 6].map(function (l) {
+      var c = hd.counts['h' + l];
+      return '<button type="button" class="otpi-xr-chip is-on" data-xl="' + l + '" style="--c:' + XR.colors[l] + ';--k:' + XR.ink[l] + '"' + (c ? '' : ' disabled') + ' aria-pressed="true"><b>H' + l + '</b><i>' + c + '</i></button>';
+    }).join('');
+    return '<section class="otpi-sec" id="otpi-s-xray">' + secHead('xray', n, 'Page X-ray', 'The page itself, with every heading boxed and labelled where it sits on screen.', null, r) +
+      '<div class="otpi-card otpi-xr-card" data-xray>' +
+        '<div class="otpi-xr-bar">' +
+          '<div class="otpi-serp-tabs otpi-xr-views" role="tablist"><button type="button" class="is-on" data-xv="d">Desktop</button><button type="button" data-xv="m">Mobile</button></div>' +
+          '<div class="otpi-xr-chips" role="group" aria-label="Heading levels">' + chips + '</div>' +
+          '<button type="button" class="otpi-xr-chip otpi-xr-chip--img" data-xi aria-pressed="false" style="--c:#0b2545;--k:#fff"><b>IMG</b><i>alt</i></button>' +
+          '<button type="button" class="otpi-xr-full" data-xa="full" title="Full screen">' + I.expand + '<span>Full screen</span></button>' +
+        '</div>' +
+        '<div class="otpi-xr-sum" data-xsum><span class="otpi-xr-spin"></span>Rendering the page…</div>' +
+        '<div class="otpi-xr-grid">' +
+          '<div class="otpi-xr-view" data-xview><div class="otpi-xr-load"><span class="otpi-xr-spin"></span><b>Loading X-ray</b><small>Fetching the raw HTML and painting it with JavaScript off</small></div></div>' +
+          '<ol class="otpi-xr-list" data-xlist></ol>' +
+        '</div>' +
+        '<p class="otpi-xr-note">Rendered from the raw HTML with JavaScript switched off, which is what Google reads on its first crawl pass. Content that only appears after scripts run will be missing here, and that is worth knowing too.</p>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function xrayDoc(html, pageUrl) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var base = pageUrl;
+    var b0 = doc.querySelector('base[href]');
+    if (b0) { try { base = new URL(b0.getAttribute('href'), pageUrl).href; } catch (e) {} }
+    function kill(sel) { doc.querySelectorAll(sel).forEach(function (el) { el.remove(); }); }
+    kill('base, script, meta[http-equiv], link[rel~="prefetch"], link[rel~="modulepreload"], link[rel~="manifest"], link[rel~="serviceworker"]');
+
+    // Stylesheets that wait on an onload handler to switch on.
+    doc.querySelectorAll('link[rel~="preload"]').forEach(function (l) {
+      if ((l.getAttribute('as') || '').toLowerCase() === 'style') l.setAttribute('rel', 'stylesheet'); else l.remove();
+    });
+    doc.querySelectorAll('link[rel~="stylesheet"][media="print"][onload], link[rel~="stylesheet"][media="none"]').forEach(function (l) { l.setAttribute('media', 'all'); });
+
+    doc.querySelectorAll('*').forEach(function (el) {
+      for (var i = el.attributes.length - 1; i >= 0; i--) { if (/^on/i.test(el.attributes[i].name)) el.removeAttribute(el.attributes[i].name); }
+    });
+    doc.querySelectorAll('a[href^="javascript:" i]').forEach(function (a) { a.setAttribute('href', '#'); });
+
+    // Lazy loaded images: promote the real source.
+    var srcAttrs = ['data-lazy-src', 'data-src', 'data-original', 'data-ll-src', 'data-orig-src', 'data-lazy'];
+    var setAttrs = ['data-lazy-srcset', 'data-srcset', 'data-ll-srcset'];
+    doc.querySelectorAll('img, source, video').forEach(function (el) {
+      srcAttrs.forEach(function (a) {
+        var v = el.getAttribute(a);
+        if (v && !/^data:/i.test(v)) el.setAttribute(el.tagName === 'SOURCE' ? 'srcset' : (el.tagName === 'VIDEO' ? 'poster' : 'src'), v);
+      });
+      setAttrs.forEach(function (a) { var v = el.getAttribute(a); if (v) el.setAttribute('srcset', v); });
+      if (el.getAttribute('data-sizes') === 'auto' || el.getAttribute('sizes') === 'auto') el.setAttribute('sizes', '100vw');
+      el.removeAttribute('loading');
+    });
+    doc.querySelectorAll('[data-bg], [data-background-image], [data-lazy-background]').forEach(function (el) {
+      var v = el.getAttribute('data-bg') || el.getAttribute('data-background-image') || el.getAttribute('data-lazy-background');
+      if (v && !/url\(/i.test(v)) v = 'url("' + v.replace(/"/g, '') + '")';
+      if (v) el.style.backgroundImage = v;
+    });
+    // Embedded frames cannot run scripts in here, so park them as grey boxes.
+    doc.querySelectorAll('iframe, frame, object, embed').forEach(function (f) {
+      f.removeAttribute('srcdoc');
+      if (f.tagName === 'IFRAME' || f.tagName === 'FRAME') f.setAttribute('src', 'about:blank'); else f.removeAttribute('data');
+      f.style.background = '#e7edf3';
+    });
+
+    if (!doc.head) doc.documentElement.insertBefore(doc.createElement('head'), doc.body);
+    var bt = doc.createElement('base');
+    bt.setAttribute('href', base);
+    doc.head.insertBefore(bt, doc.head.firstChild);
+    var st = doc.createElement('style');
+    st.textContent =
+      'html{overflow-y:auto!important;scroll-behavior:auto!important}' +
+      '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}' +
+      '[data-aos],.wow,.reveal,.fade-in,.animate__animated,.elementor-invisible,.et_pb_animation_top,.et-waypoint,.sal-animate,[data-sal],.js-reveal{opacity:1!important;visibility:visible!important;transform:none!important}' +
+      'img.lazyload,img.lazyloading,img[data-src],img[data-lazy-src],img.rocket-lazyload,img.lazy{opacity:1!important;visibility:visible!important}' +
+      '#preloader,#loader,.preloader,.page-loader,.loader-wrap,#page-preloader,.site-preloader,#loading-screen{display:none!important}' +
+      'a,button,input,select,textarea,label,summary,[role="button"]{pointer-events:none!important}';
+    doc.head.appendChild(st);
+    return (doc.doctype ? '<!DOCTYPE html>' : '') + doc.documentElement.outerHTML;
+  }
+
+  function initXray(wrap, r, cfg) {
+    var card = wrap.querySelector('[data-xray]');
+    if (!card) return;
+    var view = card.querySelector('[data-xview]');
+    var list = card.querySelector('[data-xlist]');
+    var sum = card.querySelector('[data-xsum]');
+    var state = { v: 'd', levels: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 }, img: false, k: 1, items: [], imgs: [] };
+    var ifr, scaler, timers = [];
+
+    function fail(msg) {
+      sum.innerHTML = '';
+      sum.style.display = 'none';
+      view.innerHTML = '<div class="otpi-xr-load is-err"><b>X-ray unavailable</b><small>' + esc(msg) + '</small></div>';
+    }
+
+    fetch(cfg.rest + 'xray', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ url: r.final_url }) })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (j) { return { ok: res.ok, j: j }; }); })
+      .then(function (o) {
+        if (!o.ok || !o.j || typeof o.j.html !== 'string') throw new Error((o.j && o.j.message) || 'The page could not be loaded.');
+        build(xrayDoc(o.j.html, o.j.final_url || r.final_url));
+      })
+      .catch(function (e) { fail(e.message || 'The page could not be loaded.'); });
+
+    function build(src) {
+      view.innerHTML = '<div class="otpi-xr-scale"><iframe title="X-ray of ' + esc(r.host) + '" sandbox="allow-same-origin" referrerpolicy="no-referrer" tabindex="-1"></iframe></div>';
+      scaler = view.firstChild;
+      ifr = scaler.firstChild;
+      fit();
+      ifr.addEventListener('load', schedule);
+      ifr.srcdoc = src;
+      if ('ResizeObserver' in window) new ResizeObserver(function () { fit(); }).observe(view);
+      else window.addEventListener('resize', fit);
+    }
+
+    function fit() {
+      if (!ifr) return;
+      var full = card.classList.contains('is-full');
+      var w = XR.views[state.v].w;
+      var avail = view.clientWidth || 600;
+      var visH = full ? Math.max(320, card.clientHeight - card.querySelector('.otpi-xr-bar').offsetHeight - sum.offsetHeight - 40) : Math.max(420, Math.min(760, Math.round(window.innerHeight * 0.68)));
+      var k = state.v === 'd' ? avail / w : Math.min(1, avail / w);
+      var h = Math.round(visH / k);
+      state.k = k;
+      ifr.style.width = w + 'px';
+      ifr.style.height = h + 'px';
+      scaler.style.width = w + 'px';
+      scaler.style.height = h + 'px';
+      scaler.style.transform = 'scale(' + k + ')';
+      scaler.style.left = state.v === 'd' ? '0' : Math.max(0, Math.round((avail - w * k) / 2)) + 'px';
+      view.style.height = Math.round(h * k) + 'px';
+      view.classList.toggle('is-m', state.v === 'm');
+      if (state.items.length) draw();
+    }
+
+    function schedule() {
+      timers.forEach(clearTimeout);
+      draw();
+      timers = [350, 1200, 2600, 5000].map(function (t) { return setTimeout(draw, t); });
+    }
+
+    function seen(el, d) {
+      var rc = el.getBoundingClientRect();
+      var cs = d.defaultView.getComputedStyle(el);
+      if (rc.width < 2 || rc.height < 2) {
+        var why = 'zero size';
+        if (!el.getClientRects().length) why = 'display: none';
+        else if (!(el.textContent || '').trim()) why = 'empty';
+        else if (cs.position === 'absolute' || cs.position === 'fixed') why = 'screen reader only';
+        return { rc: rc, vis: false, why: why };
+      }
+      var W = d.documentElement.clientWidth;
+      if (rc.right < 0 || rc.left > W || rc.bottom + (d.defaultView.scrollY || 0) < 0) return { rc: rc, vis: false, why: 'off screen' };
+      if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })) return { rc: rc, vis: false, why: 'hidden by CSS' };
+      if (cs.visibility === 'hidden' || cs.opacity === '0') return { rc: rc, vis: false, why: 'hidden by CSS' };
+      if (rc.width <= 2 && rc.height <= 2) return { rc: rc, vis: false, why: 'screen reader only' };
+      var clip = cs.clip && cs.clip !== 'auto' && /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(cs.clip);
+      if (clip || (cs.clipPath && /inset\(50%\)/.test(cs.clipPath))) return { rc: rc, vis: false, why: 'screen reader only' };
+      return { rc: rc, vis: true };
+    }
+
+    function box(d, layer, rc, sx, sy, color, ink, label, sub, dashed, k, textRc) {
+      var pad = 4;
+      var lp = Math.max(11, Math.round(12.5 / k));
+      var bw = Math.max(2, Math.round(3 / Math.max(k, 0.5)));
+      var R = { l: rc.left + sx - pad, t: rc.top + sy - pad, w: rc.width + pad * 2, h: rc.height + pad * 2 };
+      var rad = Math.round(4 / k);
+      var b = d.createElement('div');
+      b.setAttribute('style', 'position:absolute;box-sizing:border-box;margin:0;padding:0;pointer-events:none;display:block;' +
+        'left:' + R.l + 'px;top:' + R.t + 'px;width:' + R.w + 'px;height:' + R.h + 'px;' +
+        'border:' + bw + 'px ' + (dashed ? 'dashed' : 'solid') + ' ' + color + ';border-radius:' + rad + 'px;background:' + color + '1f;' +
+        'box-shadow:0 0 0 ' + Math.max(1, Math.round(1 / k)) + 'px rgba(255,255,255,.85),0 ' + Math.round(6 / k) + 'px ' + Math.round(18 / k) + 'px rgba(0,0,0,.28);transition:background .2s,box-shadow .2s');
+      var t = d.createElement('div');
+      t.setAttribute('style', 'position:absolute;left:' + (-bw) + 'px;top:' + (-bw) + 'px;margin:0;display:flex;align-items:center;gap:' + Math.round(lp * 0.45) + 'px;white-space:nowrap;max-width:' + Math.max(R.w + bw * 2, lp * 10) + 'px;overflow:hidden;box-sizing:border-box;' +
+        'padding:' + Math.round(lp * 0.32) + 'px ' + Math.round(lp * 0.55) + 'px;border-radius:' + rad + 'px;' +
+        'background:' + color + ';color:' + ink + ';font:800 ' + lp + 'px/1.05 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;text-transform:none;text-align:left;box-shadow:0 ' + Math.round(2 / k) + 'px ' + Math.round(6 / k) + 'px rgba(0,0,0,.25)');
+      t.textContent = label;
+      if (sub) {
+        var s = d.createElement('span');
+        s.setAttribute('style', 'font:600 ' + Math.round(lp * 0.82) + 'px/1.05 ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif;opacity:.9;overflow:hidden;text-overflow:ellipsis');
+        s.textContent = sub;
+        t.appendChild(s);
+      }
+      b.appendChild(t);
+      layer.appendChild(b);
+      return { b: b, t: t, R: R, bw: bw, rad: rad, textR: textRc ? { l: textRc.left + sx, r: textRc.right + sx } : null };
+    }
+
+    // Put each tag where it covers the least: above the box, else inside on the empty right side, else inside top left.
+    function placeLabels(boxes) {
+      function hit(a, c) { return a.x < c.l + c.w && a.x + a.w > c.l && a.y < c.t + c.h && a.y + a.h > c.t; }
+      var placed = [];
+      boxes.forEach(function (o) {
+        var lw = o.t.offsetWidth, lh = o.t.offsetHeight, R = o.R, bw = o.bw, rad = o.rad;
+        var above = { x: R.l, y: R.t - lh + 1, w: lw, h: lh };
+        var right = { x: R.l + R.w - lw, y: R.t, w: lw, h: lh };
+        function free(c, skipBoxes) {
+          if (c.y < 0) return false;
+          for (var i = 0; i < placed.length; i++) if (hit(c, { l: placed[i].x, t: placed[i].y, w: placed[i].w, h: placed[i].h })) return false;
+          if (!skipBoxes) for (var j = 0; j < boxes.length; j++) if (boxes[j] !== o && hit(c, { l: boxes[j].R.l + 2, t: boxes[j].R.t + 2, w: boxes[j].R.w - 4, h: boxes[j].R.h - 4 })) return false;
+          return true;
+        }
+        var ts = o.t.style;
+        if (o.inside !== true && free(above)) {
+          ts.top = 'auto'; ts.bottom = '100%'; ts.left = (-bw) + 'px'; ts.right = 'auto';
+          ts.borderRadius = rad + 'px ' + rad + 'px 0 0';
+          placed.push(above);
+        } else if (o.inside !== true && o.textR && o.textR.r + 10 < right.x && lw < R.w * 0.9 && free(right, true)) {
+          ts.top = (-bw) + 'px'; ts.bottom = 'auto'; ts.left = 'auto'; ts.right = (-bw) + 'px';
+          ts.borderRadius = '0 ' + rad + 'px 0 ' + rad + 'px';
+          placed.push(right);
+        } else {
+          ts.top = (-bw) + 'px'; ts.bottom = 'auto'; ts.left = (-bw) + 'px'; ts.right = 'auto';
+          ts.borderRadius = rad + 'px 0 ' + rad + 'px 0';
+          placed.push({ x: R.l, y: R.t, w: lw, h: lh });
+        }
+      });
+    }
+
+    function draw() {
+      var d;
+      try { d = ifr.contentDocument; } catch (e) { d = null; }
+      if (!d || !d.body) return;
+      var old = d.getElementById('otpi-xr-layer');
+      if (old) old.remove();
+      var layer = d.createElement('div');
+      layer.id = 'otpi-xr-layer';
+      layer.setAttribute('style', 'position:absolute!important;left:0!important;top:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;transform:none!important;opacity:1!important;visibility:visible!important;filter:none!important');
+      var win = d.defaultView;
+      var sx = win.scrollX || 0, sy = win.scrollY || 0;
+      var k = state.k;
+      d.documentElement.appendChild(layer);
+      var drawn = [];
+      var hs = d.body.querySelectorAll('h1,h2,h3,h4,h5,h6');
+      var counter = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+      var items = [];
+      Array.prototype.forEach.call(hs, function (h, i) {
+        if (h.closest('#otpi-xr-layer')) return;
+        var lvl = +h.tagName.charAt(1);
+        counter[lvl]++;
+        var text = (h.textContent || '').replace(/\s+/g, ' ').trim();
+        var v = seen(h, d);
+        var it = { el: h, lvl: lvl, n: counter[lvl], i: i, text: text, vis: v.vis, why: v.why, y: v.rc.top + sy, box: null };
+        if (v.vis) {
+          var tr = null;
+          try { var rg = d.createRange(); rg.selectNodeContents(h); tr = rg.getBoundingClientRect(); } catch (e) {}
+          var o = box(d, layer, v.rc, sx, sy, XR.colors[lvl], XR.ink[lvl], 'H' + lvl, text ? (text.length > 60 ? text.slice(0, 58) + '…' : text) : 'empty heading', !text, k, tr);
+          it.box = o.b;
+          it.box.setAttribute('data-l', lvl);
+          if (state.levels[lvl]) drawn.push(o); else it.box.style.display = 'none';
+        }
+        items.push(it);
+      });
+      var imgs = [];
+      if (state.img) {
+        Array.prototype.slice.call(d.body.querySelectorAll('img'), 0, 200).forEach(function (im) {
+          var v = seen(im, d);
+          if (!v.vis || v.rc.width < 24 || v.rc.height < 24) return;
+          var has = im.hasAttribute('alt');
+          var alt = (im.getAttribute('alt') || '').trim();
+          var col = !has ? '#e5484d' : (alt ? '#0b2545' : '#e09412');
+          var lab = !has ? 'NO ALT' : (alt ? 'ALT' : 'ALT=""');
+          var o = box(d, layer, v.rc, sx, sy, col, '#fff', lab, alt ? (alt.length > 50 ? alt.slice(0, 48) + '…' : alt) : (has ? 'decorative' : 'missing'), true, k);
+          o.inside = true;
+          drawn.push(o);
+          imgs.push(has ? (alt ? 'ok' : 'empty') : 'missing');
+        });
+      }
+      placeLabels(drawn);
+      state.items = items;
+      state.imgs = imgs;
+      renderSide();
+    }
+
+    function renderSide() {
+      var items = state.items;
+      var vis = items.filter(function (x) { return x.vis; }).length;
+      var hid = items.length - vis;
+      var h1 = items.filter(function (x) { return x.lvl === 1; });
+      var h1vis = h1.filter(function (x) { return x.vis; }).length;
+      var bits = ['<b>' + plural(items.length, 'heading') + '</b> in the HTML', '<b>' + num(vis) + '</b> boxed on screen'];
+      if (hid) bits.push('<b class="otpi-bad">' + num(hid) + ' hidden</b>');
+      if (!h1.length) bits.push('<b class="otpi-bad">no H1</b>');
+      else if (!h1vis) bits.push('<b class="otpi-bad">H1 is not visible</b>');
+      if (state.img) {
+        var miss = state.imgs.filter(function (x) { return x === 'missing'; }).length;
+        bits.push(plural(state.imgs.length, 'image') + ' tagged' + (miss ? ', <b class="otpi-bad">' + num(miss) + ' missing alt</b>' : ''));
+      }
+      var d = ifr && ifr.contentDocument;
+      var thin = d && d.body && (d.body.textContent || '').replace(/\s+/g, ' ').trim().length < 250;
+      card.querySelectorAll('[data-xl]').forEach(function (c) {
+        var lv = +c.getAttribute('data-xl');
+        var cnt = items.filter(function (x) { return x.lvl === lv; }).length;
+        c.querySelector('i').textContent = cnt;
+        c.disabled = !cnt;
+      });
+      sum.style.display = '';
+      sum.innerHTML = bits.join('<i>·</i>') + (thin ? '<span class="otpi-tag otpi-tag--warn">Little or no content without JavaScript</span>' : '');
+      list.innerHTML = items.length ? items.map(function (x, idx) {
+        return '<li class="' + (x.vis ? '' : 'is-hid') + (state.levels[x.lvl] ? '' : ' is-off') + '" style="--c:' + XR.colors[x.lvl] + ';--k:' + XR.ink[x.lvl] + ';--lvl:' + (x.lvl - 1) + '">' +
+          '<button type="button" data-xj="' + idx + '"' + (x.vis ? '' : ' disabled') + '><span class="otpi-xr-tag">H' + x.lvl + '</span><span class="otpi-xr-t">' + (x.text ? esc(x.text) : '<em>Empty heading</em>') + '</span>' +
+          (x.vis ? '' : '<span class="otpi-tag otpi-tag--warn">' + esc(x.why) + '</span>') + '</button></li>';
+      }).join('') : '<li class="otpi-xr-none">No headings in the HTML.</li>';
+    }
+
+    function focusItem(x, scroll) {
+      if (!x || !x.box) return;
+      var d = ifr.contentDocument;
+      if (scroll) {
+        var se = d.scrollingElement || d.documentElement;
+        se.scrollTop = Math.max(0, x.y - (ifr.clientHeight * 0.3));
+      }
+      var bs = x.box.style;
+      bs.background = XR.colors[x.lvl] + '55';
+      bs.boxShadow = '0 0 0 ' + Math.round(6 / state.k) + 'px ' + XR.colors[x.lvl] + '66, 0 0 0 ' + Math.round(10 / state.k) + 'px rgba(255,255,255,.7)';
+      clearTimeout(x.__t);
+      x.__t = setTimeout(function () { bs.background = XR.colors[x.lvl] + '1f'; bs.boxShadow = '0 0 0 ' + Math.max(1, Math.round(1 / state.k)) + 'px rgba(255,255,255,.85),0 ' + Math.round(6 / state.k) + 'px ' + Math.round(18 / state.k) + 'px rgba(0,0,0,.28)'; }, scroll ? 1600 : 900);
+    }
+
+    card.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-xv]');
+      if (b) {
+        card.querySelectorAll('[data-xv]').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        state.v = b.getAttribute('data-xv');
+        fit();
+        schedule();
+        return;
+      }
+      b = e.target.closest('[data-xl]');
+      if (b) {
+        var l = b.getAttribute('data-xl');
+        state.levels[l] = state.levels[l] ? 0 : 1;
+        b.classList.toggle('is-on', !!state.levels[l]);
+        b.setAttribute('aria-pressed', state.levels[l] ? 'true' : 'false');
+        draw();
+        return;
+      }
+      b = e.target.closest('[data-xi]');
+      if (b) {
+        state.img = !state.img;
+        b.classList.toggle('is-on', state.img);
+        b.setAttribute('aria-pressed', state.img ? 'true' : 'false');
+        draw();
+        return;
+      }
+      b = e.target.closest('[data-xa="full"]');
+      if (b) {
+        var on = !card.classList.contains('is-full');
+        card.classList.toggle('is-full', on);
+        b.querySelector('span').textContent = on ? 'Exit full screen' : 'Full screen';
+        setTimeout(function () { fit(); schedule(); }, 30);
+        return;
+      }
+      b = e.target.closest('[data-xj]');
+      if (b) focusItem(state.items[+b.getAttribute('data-xj')], true);
+    });
+    list.addEventListener('mouseover', function (e) {
+      var b = e.target.closest('[data-xj]');
+      if (b && !b.__h) { b.__h = 1; focusItem(state.items[+b.getAttribute('data-xj')], false); b.addEventListener('mouseleave', function () { b.__h = 0; }, { once: true }); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && card.classList.contains('is-full')) {
+        e.stopImmediatePropagation();
+        card.querySelector('[data-xa="full"]').click();
+      }
+    }, true);
+  }
+
   function renderReport(r, cfg, typed) {
     var n = 0;
     var body = [
       secOverview(r),
-      secIssues(r, ++n), secIndex(r, ++n), secMeta(r, ++n), secHeadings(r, ++n), secContent(r, ++n), secLinks(r, ++n),
+      secXray(r, ++n), secIssues(r, ++n), secIndex(r, ++n), secMeta(r, ++n), secHeadings(r, ++n), secContent(r, ++n), secLinks(r, ++n),
       secImages(r, ++n), secSchema(r, ++n), secSocial(r, ++n), secTags(r, ++n), secPerf(r, ++n, cfg), secSecurity(r, ++n), secGeo(r, ++n), secRaw(r, ++n)
     ].join('');
 
@@ -943,6 +1325,8 @@
       wrap.querySelectorAll('.otpi-sec').forEach(function (s) { s.classList.add('is-vis'); });
       animateRings(wrap);
     }
+
+    initXray(wrap, r, cfg);
 
     // Core Web Vitals, loaded after the report is on screen.
     var psiBox = wrap.querySelector('[data-psi]');

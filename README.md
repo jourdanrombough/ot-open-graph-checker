@@ -42,6 +42,7 @@ An animated 301 redirect checker. Paste a URL and watch every hop light up along
 
 Full SEO intel on any page or domain. Enter a URL, a short scan animation plays, then the whole screen becomes a report:
 
+- **Page X-ray:** the page itself renders inside the report with every H1 to H6 boxed and labelled where it sits on screen, color coded by level. Hidden, empty, screen reader only and off screen headings get flagged, and one click tags every image with its alt text or NO ALT. Desktop and mobile views, level filters and full screen.
 - Indexability, status, redirects and canonicals
 - Title, meta description, headings and content stats
 - Schema, Open Graph and Twitter cards
@@ -51,11 +52,13 @@ Full SEO intel on any page or domain. Enter a URL, a short scan animation plays,
 - Security headers and Core Web Vitals (via PageSpeed Insights)
 - Score, prioritized issues, print and share links
 
+![Page Intel X-ray screenshot](docs/page-xray.png)
+
 Settings live under **Settings > Page Intel**.
 
 ## Install
 
-1. Download **[ot-og-tester-1.4.0.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.4.0.zip)** (or zip the `ot-og-tester` folder yourself).
+1. Download **[ot-og-tester-1.5.0.zip](https://github.com/jourdanrombough/ot-open-graph-checker/raw/main/dist/ot-og-tester-1.5.0.zip)** (or zip the `ot-og-tester` folder yourself).
 2. In WordPress go to **Plugins › Add New › Upload Plugin**, choose the zip and activate it.
 3. Add `[og_tester]`, `[redirect_checker]` or `[page_intel]` to any page.
 
@@ -100,6 +103,8 @@ The browser cannot read other sites' HTML because of CORS, so the plugin adds sm
 | `otog_load_fonts` | `true` (loads Roboto and Roboto Mono from Google Fonts) |
 
 ## Changelog
+
+**1.5.0**: Page X-ray in Page Intel. Every heading boxed and labelled on a live render of the page, plus image alt tags, desktop and mobile views.
 
 **1.4.0**: Page Intel merged in as the third tool.
 
